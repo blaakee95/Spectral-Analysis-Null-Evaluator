@@ -26,10 +26,13 @@ Requires Windows 10/11 **Pro, Enterprise or Education** on the host (Hyper-V isn
    `Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All`
    WSL2 already uses the same hypervisor, so they run side by side.
 2. **Get Windows 11**: the free 90-day *Windows 11 Enterprise evaluation* ISO from Microsoft's Evaluation Center, or a licensed ISO.
+   The evaluation expires after 90 days, and restoring a checkpoint does not reset that clock. Before it runs out, rebuild the VM or activate it with a licence.
 3. **Create the VM** in Hyper-V Manager → *New → Virtual Machine*:
-   - Generation 2; 8 GB+ RAM (dynamic memory is fine); 4+ virtual processors; 100 GB+ disk.
+   - Generation 2; 8 GB+ RAM (dynamic memory is fine); 100 GB+ disk.
    - Network: *Default Switch*.
-   - After creating it, open *Settings → Security* and enable **Secure Boot** and the **Trusted Platform Module** (Windows 11 requires both).
+   - After creating it, and before first boot, open *Settings*:
+     - *Processor*: set **4+ virtual processors**. The wizard doesn't ask and defaults to 1.
+     - *Security*: enable **Secure Boot** and the **Trusted Platform Module** (Windows 11 requires both).
 4. **Install Windows**, using a **local account** in the VM, not your personal Microsoft account.
 5. **Enhanced Session** (*View → Enhanced Session*) gives clipboard sharing and audio playback through the host. Audio latency is high; fine for correctness checks, not for critical listening.
 6. **Install the toolchain** inside the VM:
