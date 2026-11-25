@@ -6,11 +6,14 @@
 #if IPLUG_EDITOR
 #include "IControls.h"
 #include "ui/GLSupport.h"
+#include "ui/SpectrumControls.h"
 #endif
 
 SANE::SANE(const InstanceInfo& info)
 : iplug::Plugin(info, MakeConfig(kNumParams, kNumPresets))
 {
+  GetParam(kParamDeltaMode)->InitEnum("Delta view", kDeltaModeLevel, {"Level", "Residual"});
+
 #if IPLUG_DSP
   SetChannelLabel(ERoute::kInput, 0, "Stems L");
   SetChannelLabel(ERoute::kInput, 1, "Stems R");
@@ -30,12 +33,33 @@ SANE::SANE(const InstanceInfo& info)
   };
 
   mLayoutFunc = [&](IGraphics* pGraphics) {
-    pGraphics->AttachPanelBackground(COLOR_DARK_GRAY);
+    using namespace sane::ui;
+
+    pGraphics->AttachPanelBackground(toIColor(palette::background));
     pGraphics->LoadFont("Roboto-Regular", ROBOTO_FN);
-    const IRECT b = pGraphics->GetBounds();
-    pGraphics->AttachControl(new ITextControl(b.GetFromTop(b.H() * 0.6f), "SANE", IText(48, COLOR_WHITE)));
-    pGraphics->AttachControl(new ITextControl(b.GetFromBottom(b.H() * 0.4f).GetFromTop(40.f),
-                                              "Spectral Analysis Null Effector", IText(20, COLOR_LIGHT_GRAY)));
+
+    const IRECT bounds = pGraphics->GetBounds().GetPadded(-12.f);
+    const IRECT header = bounds.GetFromTop(36.f);
+    const IRECT body = bounds.GetReducedFromTop(44.f);
+    const IRECT history = body.GetFromBottom(150.f);
+    const IRECT overlay = body.GetReducedFromBottom(160.f);
+
+    pGraphics->AttachControl(new ITextControl(header.GetFromLeft(360.f), "SANE  ·  stems vs reference",
+                                              IText(20.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near)));
+
+    const IVStyle tabStyle = DEFAULT_STYLE.WithShowLabel(false)
+                               .WithDrawShadows(false)
+                               .WithRoundness(0.3f)
+                               .WithValueText(IText(14.f, COLOR_WHITE, "Roboto-Regular"))
+                               .WithColor(kBG, toIColor(palette::historyNeutral))
+                               .WithColor(kFG, toIColor(palette::historyNeutral))
+                               .WithColor(kPR, IColor(255, 90, 90, 100))
+                               .WithColor(kFR, IColor(0, 0, 0, 0));
+    pGraphics->AttachControl(new IVTabSwitchControl(header.GetFromRight(220.f).GetCentredInside(220.f, 28.f), kParamDeltaMode,
+                                                    {"Level", "Residual"}, "", tabStyle));
+
+    pGraphics->AttachControl(new SpectrumOverlayControl(overlay, kParamDeltaMode), kCtrlTagOverlay);
+    pGraphics->AttachControl(new DeltaHistoryControl(history, kParamDeltaMode), kCtrlTagHistory);
   };
 #endif
 }
@@ -49,12 +73,56 @@ void SANE::GetBusName(ERoute direction, int busIdx, int nBuses, WDL_String& str)
     str.Set("Output");
 }
 
+void SANE::OnReset()
+{
+  mPendingCount = 0;
+  mAnalysisSampleRate.store(GetSampleRate(), std::memory_order_relaxed);
+  mAnalysisGeneration.fetch_add(1, std::memory_order_release);
+}
+
 void SANE::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
 {
-  const int nOutChans = NOutChansConnected();
+  // Analysis tap: mid (mono) of each input, read before the outputs are written in case
+  // the host processes in place. The reference (sidechain) bus starts after the largest
+  // possible main bus, so a mono main input leaves channel 1 unconnected.
+  const int refOffset = MaxNChannelsForBus(ERoute::kInput, 0);
+  const int maxIn = MaxNChannels(ERoute::kInput);
 
-  // Pass the stem sum through unchanged. Analysis of the stems (inputs[0..1])
-  // against the reference (inputs[2..3]) goes here.
+  int stemsChans[2] = {-1, -1}, nStems = 0;
+  int refChans[2] = {-1, -1}, nRef = 0;
+  for (int c = 0; c < maxIn; c++)
+  {
+    if (!IsChannelConnected(ERoute::kInput, c))
+      continue;
+    if (c < refOffset && nStems < 2)
+      stemsChans[nStems++] = c;
+    else if (c >= refOffset && nRef < 2)
+      refChans[nRef++] = c;
+  }
+  const bool refPresent = nRef > 0;
+  const float stemsScale = nStems > 0 ? 1.f / static_cast<float>(nStems) : 0.f;
+  const float refScale = nRef > 0 ? 1.f / static_cast<float>(nRef) : 0.f;
+
+  for (int s = 0; s < nFrames; s++)
+  {
+    float stems = 0.f, ref = 0.f;
+    for (int i = 0; i < nStems; i++)
+      stems += static_cast<float>(inputs[stemsChans[i]][s]);
+    for (int i = 0; i < nRef; i++)
+      ref += static_cast<float>(inputs[refChans[i]][s]);
+
+    mPendingPacket.stems[mPendingCount] = stems * stemsScale;
+    mPendingPacket.ref[mPendingCount] = ref * refScale;
+    if (++mPendingCount == AnalysisPacket::kSize)
+    {
+      mPendingPacket.refPresent = refPresent;
+      mAnalysisQueue.Push(mPendingPacket); // dropped if the UI side has fallen behind
+      mPendingCount = 0;
+    }
+  }
+
+  // Pass the stem sum through unchanged.
+  const int nOutChans = NOutChansConnected();
   for (int c = 0; c < nOutChans; c++)
   {
     for (int s = 0; s < nFrames; s++)
@@ -63,5 +131,46 @@ void SANE::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
     // Never send NaN/Inf or overs to the speakers.
     sane::safety::guardSamples(outputs[c], static_cast<std::size_t>(nFrames));
   }
+}
+
+void SANE::OnIdle()
+{
+  const int generation = mAnalysisGeneration.load(std::memory_order_acquire);
+  if (generation != mAnalyzerGeneration)
+  {
+    mAnalyzerGeneration = generation;
+    mAnalyzer.prepare(mAnalysisSampleRate.load(std::memory_order_relaxed));
+  }
+
+  AnalysisPacket packet;
+
+#if IPLUG_EDITOR
+  if (GetUI() == nullptr)
+#endif
+  {
+    // No editor to draw into: keep the queue drained, skip the analysis.
+    while (mAnalysisQueue.Pop(packet)) {}
+    return;
+  }
+
+#if IPLUG_EDITOR
+  sane::analysis::DisplayFrame latest;
+  bool haveFrame = false;
+
+  while (mAnalysisQueue.Pop(packet))
+  {
+    mAnalyzer.push(packet.stems, packet.ref, AnalysisPacket::kSize, [&](const sane::analysis::DisplayFrame& frame) {
+      latest = frame;
+      latest.refPresent = packet.refPresent;
+      haveFrame = true;
+      // The history strip draws one column per frame, so it gets every one.
+      SendControlMsgFromDelegate(kCtrlTagHistory, sane::ui::kMsgTagDisplayFrame, sizeof(latest), &latest);
+    });
+  }
+
+  // The overlay only shows the present moment.
+  if (haveFrame)
+    SendControlMsgFromDelegate(kCtrlTagOverlay, sane::ui::kMsgTagDisplayFrame, sizeof(latest), &latest);
+#endif
 }
 #endif

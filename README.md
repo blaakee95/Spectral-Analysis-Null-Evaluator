@@ -2,7 +2,7 @@
 
 An open-source (MIT) VST3 plugin for checking, and eventually correcting, stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they?
 
-Status: early scaffold. The plugin passes audio through unchanged (behind an output safety guard). The null-residual analysis exists in `source/dsp` with unit tests but isn't wired into the plugin yet.
+Status: early development. The plugin passes audio through unchanged (behind an output safety guard) and shows a live spectrum of the stems against the reference: red where the stems are louder, blue where they're quieter, with a switch to the null residual and an ~8 s history strip. See `docs/metrics.md`. The broadband null-residual measurement exists in `source/dsp` with unit tests but isn't shown in the plugin yet.
 
 Built with [iPlug2](https://github.com/iPlug2/iPlug2) and the Steinberg VST3 SDK. Both are permissively licensed, so SANE can stay MIT. See `THIRD_PARTY_NOTICES.md`.
 
@@ -26,7 +26,7 @@ source/
   dsp/analysis/       analysis in plain C++ (no framework), unit-tested
   dsp/correction/     artifact-correction processors (planned)
   dsp/safety/         output guard (NaN/Inf -> silence, hard clip at 0 dBFS)
-  ui/                 UI components (planned)
+  ui/                 editor controls: spectrum overlay, delta history, colour maps
 tests/                Catch2 tests; test signals are generated in code
 external/iPlug2/      iPlug2 framework (git submodule, pinned)
 docs/                 metrics.md, dev-environment.md

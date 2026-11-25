@@ -5,7 +5,10 @@ FetchContent_Declare(Catch2
 FetchContent_MakeAvailable(Catch2)
 
 add_executable(sane_tests
+    test_ColorMaps.cpp
+    test_Fft.cpp
     test_NullResidual.cpp
+    test_SpectrumAnalyzer.cpp
     test_OutputGuard.cpp)
 target_link_libraries(sane_tests PRIVATE sane_dsp Catch2::Catch2WithMain)
 

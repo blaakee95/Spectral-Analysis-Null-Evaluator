@@ -1,0 +1,51 @@
+#include "ui/ColorMaps.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+using namespace sane;
+using ui::Rgba;
+
+namespace
+{
+constexpr float kLoud = -10.0f; // well above the fade range
+}
+
+TEST_CASE ("A matched cell is neutral", "[colors]")
+{
+    CHECK (ui::deltaColor (0.0f, kLoud) == ui::palette::historyNeutral);
+}
+
+TEST_CASE ("The sign of the delta picks the hue", "[colors]")
+{
+    const Rgba quieter = ui::deltaColor (-3.0f, kLoud);
+    const Rgba louder = ui::deltaColor (3.0f, kLoud);
+    CHECK (quieter.b > quieter.r);
+    CHECK (louder.r > louder.b);
+
+    // Even 1 dB is clearly visible.
+    const Rgba slight = ui::deltaColor (1.0f, kLoud);
+    CHECK (slight.r - ui::palette::historyNeutral.r > 40);
+}
+
+TEST_CASE ("Deltas beyond the range clamp to the full hue", "[colors]")
+{
+    CHECK (ui::deltaColor (12.0f, kLoud) == ui::palette::historyLouder);
+    CHECK (ui::deltaColor (40.0f, kLoud) == ui::palette::historyLouder);
+    CHECK (ui::deltaColor (-12.0f, kLoud) == ui::palette::historyQuieter);
+    CHECK (ui::deltaColor (-40.0f, kLoud) == ui::palette::historyQuieter);
+}
+
+TEST_CASE ("Quiet cells fade into the background", "[colors]")
+{
+    CHECK (ui::deltaColor (-12.0f, analysis::kDeltaGateDb) == ui::palette::background);
+    CHECK (ui::deltaColor (6.0f, -200.0f) == ui::palette::background);
+    CHECK (ui::residualColor (0.0f, -200.0f) == ui::palette::background);
+}
+
+TEST_CASE ("Residual colour runs from neutral (deep null) to orange (no null)", "[colors]")
+{
+    CHECK (ui::residualColor (-60.0f, kLoud) == ui::palette::historyNeutral);
+    CHECK (ui::residualColor (0.0f, kLoud) == ui::palette::historyResidual);
+    CHECK (ui::residualColor (6.0f, kLoud) == ui::palette::historyResidual);
+    CHECK (ui::residualColor (-12.0f, kLoud).r > ui::residualColor (-36.0f, kLoud).r);
+}
