@@ -76,7 +76,7 @@ TEST_CASE ("Frames don't depend on the host block size", "[spectrum]")
     const auto b = run (stems, ref, 37);
     const auto c = run (stems, ref, 512);
 
-    REQUIRE (a.size() == 20000 / SpectrumAnalyzer::kHopSize);
+    REQUIRE (a.size() == 20000 / 1024); // hop at 48 kHz
     REQUIRE (b.size() == a.size());
     REQUIRE (c.size() == a.size());
     for (std::size_t f = 0; f < a.size(); ++f)
@@ -158,14 +158,14 @@ TEST_CASE ("Levels rise quickly and fall at the release rate", "[spectrum]")
     const std::size_t bin = 85;
     const std::size_t point = pointNear (a.binHz (bin));
 
-    const std::vector<float> silence (8 * SpectrumAnalyzer::kHopSize, 0.0f);
+    const std::vector<float> silence (8 * a.hopSize(), 0.0f);
     const auto tone = test::sine (a.binHz (bin), kSampleRate, kTwoSeconds, 0.5f);
 
     run (a, silence, silence);
     const auto rising = run (a, tone, tone);
     const float settled = rising.back().stemsDb[point];
 
-    // The window fills over kFftSize / kHopSize = 4 frames; two frames later the 10 ms attack has caught up.
+    // The window fills over kOverlap = 4 frames; two frames later the 10 ms attack has caught up.
     CHECK (rising[5].stemsDb[point] == Catch::Approx (settled).margin (1.0));
 
     const std::vector<float> longSilence (kTwoSeconds, 0.0f);
@@ -204,4 +204,85 @@ TEST_CASE ("Non-finite input doesn't poison the analysis", "[spectrum]")
             REQUIRE (std::isfinite (f.refDb[i]));
             REQUIRE (std::isfinite (f.residualDb[i]));
         }
+}
+
+TEST_CASE ("FFT size scales with the sample rate", "[spectrum][rates]")
+{
+    CHECK (SpectrumAnalyzer::fftSizeFor (44100.0) == 4096);
+    CHECK (SpectrumAnalyzer::fftSizeFor (48000.0) == 4096);
+    CHECK (SpectrumAnalyzer::fftSizeFor (88200.0) == 8192);
+    CHECK (SpectrumAnalyzer::fftSizeFor (96000.0) == 8192);
+    CHECK (SpectrumAnalyzer::fftSizeFor (176400.0) == 16384);
+    CHECK (SpectrumAnalyzer::fftSizeFor (192000.0) == 16384);
+    CHECK (SpectrumAnalyzer::fftSizeFor (22050.0) == 2048);
+    CHECK (SpectrumAnalyzer::fftSizeFor (8000.0) == SpectrumAnalyzer::kMinFftSize);
+    CHECK (SpectrumAnalyzer::fftSizeFor (1.0e7) == SpectrumAnalyzer::kMaxFftSize);
+    CHECK (SpectrumAnalyzer::fftSizeFor (0.0) == SpectrumAnalyzer::kReferenceFftSize);
+}
+
+TEST_CASE ("Resolution, timing and calibration hold at common sample rates", "[spectrum][rates]")
+{
+    for (double sr : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 })
+    {
+        INFO ("sample rate " << sr);
+        SpectrumAnalyzer a;
+        a.prepare (sr);
+
+        // About 11 Hz per bin and 43-47 frames per second at every rate.
+        CHECK (a.binHz (1) > 10.0);
+        CHECK (a.binHz (1) < 12.0);
+        CHECK (1.0 / a.hopSeconds() > 42.0);
+        CHECK (1.0 / a.hopSeconds() < 48.0);
+        CHECK (a.hopSize() * SpectrumAnalyzer::kOverlap == a.fftSize());
+
+        // A full-scale bin-centred tone near 1 kHz reads 0 dB.
+        const auto bin = static_cast<std::size_t> (std::lround (1000.0 / a.binHz (1)));
+        const auto oneSecond = static_cast<std::size_t> (sr);
+        const auto tone = test::sine (a.binHz (bin), sr, oneSecond, 1.0f);
+        const auto toneFrames = run (a, tone, tone);
+        CHECK (a.binDb (SpectrumAnalyzer::Signal::Stems, bin) == Catch::Approx (0.0).margin (0.2));
+        CHECK (toneFrames.back().hopSeconds == Catch::Approx (a.hopSeconds()));
+
+        // Stems at half level read -6 dB at every display point.
+        a.reset();
+        const auto ref = test::noise (2 * oneSecond, 0.25f);
+        const DisplayFrame f = run (a, test::scaled (ref, 0.5f), ref).back();
+        for (std::size_t i = 0; i < analysis::kSpectrumPoints; ++i)
+            CHECK (analysis::levelDeltaDb (f.stemsDb[i], f.refDb[i]) == Catch::Approx (-6.02).margin (0.1));
+    }
+}
+
+TEST_CASE ("Frames don't depend on the host block size at high sample rates", "[spectrum][rates]")
+{
+    constexpr double sr = 192000.0;
+    const auto ref = test::noise (80000, 0.25f, 9);
+    const auto stems = test::scaled (ref, 1.1f);
+
+    SpectrumAnalyzer a, b;
+    a.prepare (sr);
+    b.prepare (sr);
+    const auto fa = run (a, stems, ref, 37);
+    const auto fb = run (b, stems, ref, 2048);
+
+    REQUIRE (fa.size() == 80000 / a.hopSize());
+    REQUIRE (fb.size() == fa.size());
+    for (std::size_t f = 0; f < fa.size(); ++f)
+        CHECK (fa[f].stemsDb == fb[f].stemsDb);
+}
+
+TEST_CASE ("Changing the sample rate re-sizes the analysis", "[spectrum][rates]")
+{
+    SpectrumAnalyzer a;
+    a.prepare (48000.0);
+    CHECK (a.fftSize() == 4096);
+    a.prepare (192000.0);
+    CHECK (a.fftSize() == 16384);
+    CHECK (a.numBins() == 8193);
+    a.prepare (44100.0);
+    CHECK (a.fftSize() == 4096);
+
+    // Still produces sane output after shrinking back.
+    const auto tone = test::sine (a.binHz (93), 44100.0, 44100, 1.0f);
+    run (a, tone, tone);
+    CHECK (a.binDb (SpectrumAnalyzer::Signal::Stems, 93) == Catch::Approx (0.0).margin (0.2));
 }

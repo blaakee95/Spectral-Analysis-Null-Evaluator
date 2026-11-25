@@ -6,42 +6,59 @@
 namespace sane::analysis
 {
 SpectrumAnalyzer::SpectrumAnalyzer()
-    : fft (kFftSize)
+    : fft (kReferenceFftSize)
 {
     prepare (fs);
 }
 
+std::size_t SpectrumAnalyzer::fftSizeFor (double sampleRate) noexcept
+{
+    if (! (sampleRate > 0.0))
+        return kReferenceFftSize;
+    const double ideal = static_cast<double> (kReferenceFftSize) * sampleRate / kReferenceSampleRate;
+    std::size_t size = kMinFftSize;
+    while (size < kMaxFftSize && std::abs (std::log2 (static_cast<double> (size * 2) / ideal)) < std::abs (std::log2 (static_cast<double> (size) / ideal)))
+        size *= 2;
+    return size;
+}
+
 void SpectrumAnalyzer::prepare (double sampleRate)
 {
-    fs = sampleRate > 0.0 ? sampleRate : 48000.0;
+    fs = sampleRate > 0.0 ? sampleRate : kReferenceSampleRate;
+    fftLen = fftSizeFor (fs);
+    hopLen = fftLen / kOverlap;
+    binCount = fftLen / 2 + 1;
+    if (fft.size() != fftLen)
+        fft = Fft (fftLen);
+    frame.hopSeconds = static_cast<float> (hopSeconds());
 
     // Periodic Hann window. A sine of amplitude A peaks at A * sum(w) / 2 in its bin.
     constexpr double kTwoPi = 6.28318530717958647692;
-    window.resize (kFftSize);
+    window.resize (fftLen);
     double windowSum = 0.0;
-    for (std::size_t i = 0; i < kFftSize; ++i)
+    for (std::size_t i = 0; i < fftLen; ++i)
     {
-        window[i] = static_cast<float> (0.5 - 0.5 * std::cos (kTwoPi * static_cast<double> (i) / static_cast<double> (kFftSize)));
+        window[i] = static_cast<float> (0.5 - 0.5 * std::cos (kTwoPi * static_cast<double> (i) / static_cast<double> (fftLen)));
         windowSum += window[i];
     }
     const double ampScale = 2.0 / windowSum;
     powerScale = static_cast<float> (ampScale * ampScale);
 
-    stemsHistory.assign (kFftSize, 0.0f);
-    refHistory.assign (kFftSize, 0.0f);
-    stemsIn.assign (kFftSize, 0.0f);
-    refIn.assign (kFftSize, 0.0f);
-    residualIn.assign (kFftSize, 0.0f);
-    stemsSpec.assign (kNumBins, {});
-    refSpec.assign (kNumBins, {});
-    residualSpec.assign (kNumBins, {});
-    stemsPower.assign (kNumBins, 0.0f);
-    refPower.assign (kNumBins, 0.0f);
-    residualPower.assign (kNumBins, 0.0f);
+    stemsHistory.assign (fftLen, 0.0f);
+    refHistory.assign (fftLen, 0.0f);
+    stemsIn.assign (fftLen, 0.0f);
+    refIn.assign (fftLen, 0.0f);
+    residualIn.assign (fftLen, 0.0f);
+    stemsSpec.assign (binCount, {});
+    refSpec.assign (binCount, {});
+    residualSpec.assign (binCount, {});
+    stemsPower.assign (binCount, 0.0f);
+    refPower.assign (binCount, 0.0f);
+    residualPower.assign (binCount, 0.0f);
 
     // Bands: 1/6 octave around each display point.
     const double nyquist = fs * 0.5;
-    const double binWidth = fs / static_cast<double> (kFftSize);
+    const double binWidth = fs / static_cast<double> (fftLen);
     const double halfBand = std::pow (2.0, kBandOctaves * 0.5);
     for (std::size_t i = 0; i < kSpectrumPoints; ++i)
     {
@@ -59,7 +76,7 @@ void SpectrumAnalyzer::prepare (double sampleRate)
         if (last >= first + 1) // at least two bins in the band: average them
         {
             b.firstBin = first;
-            b.lastBin = std::min (last, kNumBins - 1);
+            b.lastBin = std::min (last, binCount - 1);
         }
         else // band narrower than the bin spacing: interpolate at the centre frequency
         {
@@ -108,14 +125,14 @@ float SpectrumAnalyzer::bandPowerDb (const std::vector<float>& power, const Band
         return powerToDb (static_cast<float> (sum / static_cast<double> (band.lastBin - band.firstBin + 1)));
     }
 
-    const auto k0 = std::min (static_cast<std::size_t> (band.fractionalBin), kNumBins - 2);
+    const auto k0 = std::min (static_cast<std::size_t> (band.fractionalBin), binCount - 2);
     const auto frac = static_cast<float> (band.fractionalBin - static_cast<double> (k0));
     return powerToDb (power[k0] + frac * (power[k0 + 1] - power[k0]));
 }
 
 float SpectrumAnalyzer::binDb (Signal s, std::size_t bin) const noexcept
 {
-    if (bin >= kNumBins)
+    if (bin >= binCount)
         return kSpectrumFloorDb;
     switch (s)
     {
@@ -129,9 +146,9 @@ float SpectrumAnalyzer::binDb (Signal s, std::size_t bin) const noexcept
 void SpectrumAnalyzer::analyse() noexcept
 {
     // writePos is the oldest sample, so the window runs from there.
-    for (std::size_t i = 0; i < kFftSize; ++i)
+    for (std::size_t i = 0; i < fftLen; ++i)
     {
-        const std::size_t idx = (writePos + i) & (kFftSize - 1);
+        const std::size_t idx = (writePos + i) & (fftLen - 1);
         const float w = window[i];
         const float s = stemsHistory[idx];
         const float r = refHistory[idx];
@@ -143,10 +160,10 @@ void SpectrumAnalyzer::analyse() noexcept
     fft.forwardTwoReal (stemsIn.data(), refIn.data(), stemsSpec.data(), refSpec.data());
     fft.forwardReal (residualIn.data(), residualSpec.data());
 
-    for (std::size_t k = 0; k < kNumBins; ++k)
+    for (std::size_t k = 0; k < binCount; ++k)
     {
         // DC and Nyquist appear once in a real spectrum, not twice, so halve their scaling.
-        const float scale = (k == 0 || k == kNumBins - 1) ? powerScale * 0.25f : powerScale;
+        const float scale = (k == 0 || k == binCount - 1) ? powerScale * 0.25f : powerScale;
         stemsPower[k] = std::norm (stemsSpec[k]) * scale;
         refPower[k] = std::norm (refSpec[k]) * scale;
         residualPower[k] = std::norm (residualSpec[k]) * scale;

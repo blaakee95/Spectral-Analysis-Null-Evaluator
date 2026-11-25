@@ -255,7 +255,7 @@ private:
 class DeltaHistoryControl : public IControl
 {
 public:
-  /** Columns of history: about 8 s at 48 kHz (hop 1024). */
+  /** Columns of history, one per analysis frame: about 8-9 s at any sample rate. */
   static constexpr int kColumns = 384;
   static constexpr int kRows = static_cast<int>(analysis::kSpectrumPoints);
 
@@ -282,6 +282,9 @@ public:
     analysis::DisplayFrame f;
     if (!detail::readFrame(msgTag, dataSize, pData, f))
       return;
+
+    if (f.hopSeconds > 0.f)
+      mHopSeconds = f.hopSeconds;
 
     const int col = mWriteCol;
     for (int r = 0; r < kRows; r++)
@@ -402,8 +405,7 @@ private:
       g.DrawText(label, detail::freqLabel(hz, buf, sizeof(buf)), IRECT(mRECT.L, yp - 7.f, strip.L - 5.f, yp + 7.f));
     }
 
-    const double seconds = static_cast<double>(kColumns) * analysis::SpectrumAnalyzer::kHopSize / 48000.0;
-    std::snprintf(buf, sizeof(buf), "-%.0f s", seconds);
+    std::snprintf(buf, sizeof(buf), "-%.1f s", static_cast<double>(kColumns) * mHopSeconds);
     const IText timeText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near, EVAlign::Top);
     g.DrawText(timeText, buf, IRECT(strip.L, strip.B + 3.f, strip.L + 60.f, mRECT.B));
     g.DrawText(IText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Far, EVAlign::Top), "now",
@@ -440,6 +442,8 @@ private:
   }
 
   int mWriteCol = 0;
+  float mHopSeconds = static_cast<float>(analysis::SpectrumAnalyzer::kReferenceFftSize / analysis::SpectrumAnalyzer::kOverlap /
+                                         analysis::SpectrumAnalyzer::kReferenceSampleRate);
   std::vector<float> mLevelDelta, mResidualRel, mLevel; // per cell, row-major (kRows x kColumns)
   std::vector<std::uint8_t> mPixels;                    // RGBA, same layout
   bool mPixelsDirty = true;

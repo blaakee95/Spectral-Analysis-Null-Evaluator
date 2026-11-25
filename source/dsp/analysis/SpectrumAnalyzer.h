@@ -26,6 +26,7 @@ struct DisplayFrame
     std::array<float, kSpectrumPoints> stemsDb {};    ///< stem sum (main input), dBFS
     std::array<float, kSpectrumPoints> refDb {};      ///< reference (sidechain), dBFS
     std::array<float, kSpectrumPoints> residualDb {}; ///< null residual (stems - reference), dBFS
+    float hopSeconds = 0.0f;                          ///< time between frames, seconds
     bool refPresent = true;                           ///< false when no sidechain is connected (set by the caller)
 };
 
@@ -57,9 +58,10 @@ inline float residualRelativeDb (float residualDb, float stemsDb, float refDb) n
 
 /** Short-time spectra of the stem sum, the reference and their null residual, for display.
 
-    Fixed configuration: 4096-point Hann-windowed FFT, hop 1024 (75% overlap). Each frame is
-    banded to kSpectrumPoints log-spaced points by averaging power over 1/6 octave around each
-    point, then smoothed per point with attack/release ballistics in dB.
+    Hann-windowed FFT with 75% overlap. The FFT size scales with the sample rate (fftSizeFor), so
+    frequency resolution (about 11 Hz) and frame rate (about 43-47 per second) stay the same at
+    44.1 to 192 kHz. Each frame is banded to kSpectrumPoints log-spaced points by averaging power
+    over 1/6 octave around each point, then smoothed per point with attack/release ballistics in dB.
 
     Calibration: a full-scale sine reads 0 dB in the raw bin at its frequency (binDb). Banding
     averages power over the band, so tones read lower in the banded output, increasingly so at
@@ -70,9 +72,12 @@ inline float residualRelativeDb (float residualDb, float stemsDb, float refDb) n
 class SpectrumAnalyzer
 {
 public:
-    static constexpr std::size_t kFftSize = 4096;
-    static constexpr std::size_t kHopSize = 1024;
-    static constexpr std::size_t kNumBins = kFftSize / 2 + 1;
+    /** FFT size at kReferenceSampleRate; other rates scale it to keep the same resolution in Hz. */
+    static constexpr std::size_t kReferenceFftSize = 4096;
+    static constexpr double kReferenceSampleRate = 48000.0;
+    static constexpr std::size_t kMinFftSize = 1024;
+    static constexpr std::size_t kMaxFftSize = 32768;
+    static constexpr std::size_t kOverlap = 4; ///< hop = FFT size / kOverlap
     static constexpr double kBandOctaves = 1.0 / 6.0;
     static constexpr double kAttackMs = 10.0;
     static constexpr double kReleaseMs = 300.0;
@@ -81,7 +86,12 @@ public:
 
     SpectrumAnalyzer();
 
-    /** Sets the sample rate and clears all state. */
+    /** FFT size used at `sampleRate`: the power of two nearest (in log terms) to
+        kReferenceFftSize * sampleRate / kReferenceSampleRate, clamped to [kMinFftSize, kMaxFftSize].
+        4096 at 44.1/48 kHz, 8192 at 88.2/96 kHz, 16384 at 176.4/192 kHz. */
+    static std::size_t fftSizeFor (double sampleRate) noexcept;
+
+    /** Sets the sample rate (and with it the FFT size) and clears all state. Allocates. */
     void prepare (double sampleRate);
 
     /** Clears the input history and the smoothed levels. */
@@ -90,7 +100,11 @@ public:
     double sampleRate() const noexcept { return fs; }
 
     /** Seconds between frames. */
-    double hopSeconds() const noexcept { return static_cast<double> (kHopSize) / fs; }
+    double hopSeconds() const noexcept { return static_cast<double> (hopLen) / fs; }
+
+    std::size_t fftSize() const noexcept { return fftLen; }
+    std::size_t hopSize() const noexcept { return hopLen; }
+    std::size_t numBins() const noexcept { return binCount; }
 
     /** Feeds `n` sample-aligned samples of each signal (any block size). Calls
         `onFrame (const DisplayFrame&)` once per completed hop. Non-finite samples are treated as 0. */
@@ -101,9 +115,9 @@ public:
         {
             stemsHistory[writePos] = std::isfinite (stems[i]) ? stems[i] : 0.0f;
             refHistory[writePos] = std::isfinite (ref[i]) ? ref[i] : 0.0f;
-            writePos = (writePos + 1) & (kFftSize - 1);
+            writePos = (writePos + 1) & (fftLen - 1);
 
-            if (++samplesSinceHop == kHopSize)
+            if (++samplesSinceHop == hopLen)
             {
                 samplesSinceHop = 0;
                 analyse();
@@ -116,7 +130,7 @@ public:
     float binDb (Signal s, std::size_t bin) const noexcept;
 
     /** Frequency of FFT bin `bin` at the current sample rate. */
-    double binHz (std::size_t bin) const noexcept { return static_cast<double> (bin) * fs / static_cast<double> (kFftSize); }
+    double binHz (std::size_t bin) const noexcept { return static_cast<double> (bin) * fs / static_cast<double> (fftLen); }
 
 private:
     struct Band
@@ -130,7 +144,10 @@ private:
     float bandPowerDb (const std::vector<float>& power, const Band& band) const noexcept;
     static float powerToDb (float power) noexcept;
 
-    double fs = 48000.0;
+    double fs = kReferenceSampleRate;
+    std::size_t fftLen = kReferenceFftSize;
+    std::size_t hopLen = kReferenceFftSize / kOverlap;
+    std::size_t binCount = kReferenceFftSize / 2 + 1;
     Fft fft;
     std::vector<float> window;
     float powerScale = 1.0f; // makes a full-scale sine read 0 dB in its bin
