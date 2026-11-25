@@ -1,0 +1,45 @@
+# SANE: notes for coding agents
+
+SANE is a VST3 plugin (iPlug2) that compares summed stems (main input) against a reference mix (sidechain). Read `README.md` for the layout, `docs/dev-environment.md` for the environment and testing, and `docs/metrics.md` for what each analysis computes.
+
+## Build and test
+
+```bash
+cmake --preset vs                                              # once, or after CMakeLists changes
+cmake --build --preset vs-debug --target SANE-vst3 sane_tests  # plugin + unit tests
+./build/vs/tests/Debug/sane_tests.exe                          # unit tests (Catch2)
+cmake --build --preset vs-release --target sane_analyze        # offline analysis tool (Release: fast)
+```
+
+## Verify changes against the test songs
+
+The standard test project is `local/test-audio/love-come-down/Love Come Down.rpp` (git-ignored, never commit it). In this VM, REAPER is at `C:\.DEV\REAPER\reaper.exe`.
+
+Test songs (details and expected results in `docs/dev-environment.md`, "Test songs"):
+- **Love Come Down** (`local/test-audio/love-come-down/`): MP3, 44.1 kHz, the standard test. Its stems sum +2.49 dB hot, so its broadband null (−9.5 dB) is dominated by that offset.
+- **Hangar 18** (`local/test-audio/hangar-18/`): WAV, 44.1 kHz, lossless, with no level offset, so it's the cleaner residual test.
+
+Run the render check on both:
+
+```bash
+SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/test-audio/love-come-down/Love Come Down.rpp"
+SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/test-audio/hangar-18/Hangar 18.rpp"
+```
+
+- Run the unit tests after any change, and the render check after any change to the plugin or to analysis code. It must print `RESULT: PASS`. The expected figures and what they mean are in `docs/dev-environment.md` ("Test songs").
+- Never pass `--save-baseline` to make a failing check pass. Explain what moved and why, and let the user decide.
+- You can't see the editor. For UI changes, say what the user should look at in REAPER instead of claiming it works.
+
+## Gotchas
+
+- **Close REAPER before building the plugin.** A running REAPER locks `SANE.vst3`, and the build fails in its post-build step with `MSB3073`. Ask the user to close it; don't kill their REAPER.
+- **SANE's pin mapping in REAPER must stay at the default.** A scrambled pin map once made SANE pass stems R on both channels and compare stems against stems. `render_check.py` checks for this.
+- Git Bash heredocs can mangle backslashes. Put Python with regexes or Windows paths in a file rather than inline.
+
+## Conventions
+
+- `source/dsp/` is plain C++ with no framework, unit-tested, 4-space indent, `f (x)` call spacing. Keep `docs/metrics.md` in step with it.
+- Plugin and UI code (`source/SANE.*`, `source/ui/`) follows iPlug2's style: 2-space indent, `f(x)`.
+- Nothing heavier than copying samples runs on the audio thread; analysis runs in `OnIdle`.
+- No audio in the repo, ever. Test signals are generated in code (`tests/TestSignals.h`); test songs live in `local/`.
+- Work on a feature branch, not `main`.

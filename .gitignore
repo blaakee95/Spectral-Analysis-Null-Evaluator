@@ -21,6 +21,7 @@ _deps/
 .vscode
 .idea
 .vs/
+__pycache__/
 CMakeUserPresets.json
 .DS_Store
 Thumbs.db

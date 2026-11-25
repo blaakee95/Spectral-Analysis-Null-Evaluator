@@ -28,8 +28,11 @@ source/
   dsp/safety/         output guard (NaN/Inf -> silence, hard clip at 0 dBFS)
   ui/                 editor controls: spectrum overlay, delta history, colour maps
 tests/                Catch2 tests; test signals are generated in code
+tools/                sane_analyze: offline null/passthrough checks on rendered WAVs
+scripts/              render_check.py: headless REAPER render checks
 external/iPlug2/      iPlug2 framework (git submodule, pinned)
 docs/                 metrics.md, dev-environment.md
+local/                git-ignored: test songs (local/test-audio/<song>/) and personal sessions
 ```
 
 **No audio goes in this repo.** `.gitignore` excludes common audio formats everywhere. Keep personal test sessions and audio in `local/`, which is ignored.

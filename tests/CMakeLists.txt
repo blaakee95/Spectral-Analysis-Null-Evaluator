@@ -7,10 +7,11 @@ FetchContent_MakeAvailable(Catch2)
 add_executable(sane_tests
     test_ColorMaps.cpp
     test_Fft.cpp
+    test_NullReport.cpp
     test_NullResidual.cpp
     test_SpectrumAnalyzer.cpp
     test_OutputGuard.cpp)
-target_link_libraries(sane_tests PRIVATE sane_dsp Catch2::Catch2WithMain)
+target_link_libraries(sane_tests PRIVATE sane_dsp sane_tools Catch2::Catch2WithMain)
 
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)

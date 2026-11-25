@@ -73,10 +73,11 @@ cd /c/dev/SANE/external/iPlug2/Dependencies/IPlug
 cd C:\dev\SANE
 cmake --preset vs
 cmake --build --preset vs-debug --target SANE-vst3 sane_tests
+cmake --build --preset vs-release --target sane_analyze
 ctest --preset vs-debug
 ```
 
-Build `sane_tests` along with the plugin. Without it, `ctest` reports "No tests were found". These commands work from any shell (Git Bash, PowerShell or cmd). You don't need a Developer Command Prompt, because the Visual Studio generator finds MSVC by itself.
+Build `sane_tests` along with the plugin (without it, `ctest` reports "No tests were found"), and a Release `sane_analyze` for the render checks below. These commands work from any shell (Git Bash, PowerShell or cmd). You don't need a Developer Command Prompt, because the Visual Studio generator finds MSVC by itself.
 
 Output: `build\vs\out\SANE.vst3`. iPlug2 also deploys a copy to `%LOCALAPPDATA%\Programs\Common\VST3` (per-user, no admin rights needed). To debug, open `build\vs\SANE.sln` in Visual Studio, set REAPER as the debug host (`-DIPLUG2_DEBUG_HOST=C:/dev/reaper/reaper.exe` at configure time), and press F5.
 
@@ -108,30 +109,101 @@ Save the configured setup as a template project, then take a checkpoint (e.g. `r
 
 1. Put the stems on tracks routed to a folder/bus track; insert SANE first on the bus.
 2. Put the reference mix on its own track. Set the SANE bus track to 4 channels, add a send from the reference track to that bus on channels 3/4 (SANE's sidechain), and turn off the reference track's master send.
-3. **Keep monitoring volume low** while correction features are in development. SANE's output guard replaces NaN/Inf with silence and hard-clips at 0 dBFS, but a dev build can still produce unpleasant (if clipped) noise.
+3. Leave SANE's **pin mapping at the default**: inputs 1–4 on track channels 1–4 (stems L/R, reference L/R), outputs 1–2 on channels 1–2. Don't route the sidechain in the pin connector; the 3/4 send does that. A scrambled pin map makes SANE pass the wrong channels, and its display then compares the wrong signals. `render_check.py` refuses to run on one.
+4. **Keep monitoring volume low** while correction features are in development. SANE's output guard replaces NaN/Inf with silence and hard-clips at 0 dBFS, but a dev build can still produce unpleasant (if clipped) noise.
 
 ### Test audio
 
-Keep test audio in the VM's clone of the repo, under `local/`. Git ignores that folder, and audio file types are ignored everywhere, so nothing there can be committed. Copy audio into the VM rather than reading it through a shared folder. Suggested layout, one folder per song or test case:
+Keep test audio in the VM's clone of the repo, under `local/`. Git ignores that folder, and audio file types are ignored everywhere, so nothing there can be committed. Copy audio into the VM rather than reading it through a shared folder.
+
+Each song gets one self-contained folder: the REAPER project sits next to its audio and refers to it by relative path, so the folder works wherever the repo is cloned.
 
 ```
-local/
-  test-audio/
-    <song-name>/
-      reference/   mix.wav                    (sidechain, channels 3/4)
-      stems/       drums.wav, bass.wav, ...    (routed to the SANE bus)
-  sessions/        <song-name>.rpp            (REAPER projects with the routing set up)
-  renders/         offline renders for null comparisons
+local/test-audio/<song-name>/
+  <Song Name>.rpp     routing set up as above; media paths like reference\mix.wav, stems\drums.wav
+  reference/          the reference mix (SANE's sidechain)
+  stems/              the stems (routed to the SANE bus)
+  renders/            written by render_check.py (renders and reports)
+  baseline.json       the accepted null report for this song (render_check.py --save-baseline)
 ```
 
 A song's stems and reference should share a sample rate and length and start at the same sample. Any offset between them shows up as a residual (mostly at high frequencies) that looks like a separation error.
 
+### Test songs
+
+Both songs have a project in `local/test-audio/<song>/` and a baseline, and both are checked with `render_check.py`:
+
+| Song | Format | Length | Stems | Project |
+|---|---|---|---|---|
+| **Love Come Down** (standard) | **MP3** (320 kbps), 44.1 kHz | 6:05 | bass, drums, electric guitars, keys, other, vocals | `love-come-down/Love Come Down.rpp` |
+| **Hangar 18** (demo) | **WAV** (24-bit PCM), 44.1 kHz | 0:57 | bass, drums, lead guitars, rhythm guitars, other, vocals | `hangar-18/Hangar 18.rpp` |
+
+Accepted results (`baseline.json` in each folder):
+
+| | Love Come Down | Hangar 18 |
+|---|---|---|
+| Passthrough (SANE vs bypassed) | sample-identical | sample-identical |
+| Alignment | 0 samples | 0 samples |
+| Stems vs reference level | **+2.49 dB**, the same in every band | −0.04 dB |
+| Broadband null | −9.5 dB (almost all that level offset) | −28.9 dB |
+| Null with the level offset removed | −29.2 dB | −29.0 dB |
+| Null depth by band | flat, about −9.5 dB (the offset dominates) | −36 to −40 dB in the bass, getting worse with frequency to −16 dB at 16 kHz |
+
+What they show:
+
+- **Love Come Down's +2.5 dB offset is in its stem files.** The projects are routed identically and everything is at unity, and Hangar 18 shows no offset. Expect a uniform thin red band in SANE's level view for Love Come Down.
+- **Separation, not MP3, limits both nulls.** Once Love Come Down's offset is removed it nulls as deeply as the lossless Hangar 18 (about −29 dB). The MP3 codec noise sits below the separation residual.
+- **Hangar 18 is the cleaner test for the residual and frequency-dependent errors.** It has no level offset to see past, and its stems are lossless.
+- **Neither covers other sample rates.** Both are 44.1 kHz, so the 48 kHz-and-up paths are covered only by the unit tests (generated signals).
+
+The `-441hz` / `-442hz` in the stem file names is the separation service's tuning reference (A4 = 441/442 Hz), not the sample rate.
+
+Love Come Down is the standard check: run it after every plugin or analysis change. Hangar 18 takes about 4 s per render, so run it too.
+
+If a change moves any of these, find out why before accepting a new baseline.
+
+### Automated render checks
+
+`scripts/render_check.py` renders a test project headlessly with REAPER's command line and checks the result. It needs only the Python standard library.
+
+```bat
+cmake --build --preset vs-debug --target SANE-vst3
+cmake --build --preset vs-release --target sane_analyze
+set SANE_REAPER=C:\dev\reaper\reaper.exe
+python scripts\render_check.py "local\test-audio\love-come-down\Love Come Down.rpp"
+```
+
+It writes three variants of the project (with absolute media paths) to `renders\_variants\` and renders each one's master mix:
+
+| Render | What it is |
+|---|---|
+| `sane.wav` | the stem bus through SANE |
+| `bypass.wav` | the stem bus with SANE bypassed: the raw stem sum |
+| `reference.wav` | the reference track alone |
+
+Then it checks:
+
+1. **Passthrough:** `sane.wav` must be sample-identical to `bypass.wav`.
+2. **Null report:** `bypass.wav` against `reference.wav`. This covers alignment, best-fit gain, the null with and without that gain, octave-band level delta and null depth (the same analysis the editor shows), and the worst 1-second windows. It's saved as `renders\report.txt` and `report.json`.
+3. **Baseline:** if `baseline.json` exists, every figure must be within 0.1 dB of it, and the alignment must be equal.
+
+Exit code 0 means everything passed, 1 means a check failed, and 2 means a setup problem, such as REAPER missing, the pin map wrong, or the routing missing. Useful options: `--skip-render` (re-check existing renders), `--save-baseline` (accept this run's report), `--analyze <exe>`. A render takes about 15 s for this song.
+
+Close REAPER before rebuilding the plugin: a running REAPER locks `SANE.vst3`, and the build's post-build copy step fails with `MSB3073`. The headless renders start their own REAPER instance (`-newinst`), which exits when done.
+
+`sane_analyze` also works on its own, for any pair of renders:
+
+```bat
+build\vs\Release\sane_analyze.exe identical a.wav b.wav
+build\vs\Release\sane_analyze.exe null stems.wav reference.wav [--json]
+```
+
 ### Render, don't just listen
 
-Live playback in the VM depends on RDP timing, so judge results from offline renders:
+Live playback in the VM depends on RDP timing, so judge results from offline renders: `render_check.py` above, or manually:
 
 1. Render the SANE bus with *File → Render* (offline, full speed) to WAV.
-2. To compare two builds, or a render against an expected result, put both on tracks, invert the polarity of one and sum them. The residual is the difference.
+2. To compare two builds, or a render against an expected result, put both on tracks, invert the polarity of one and sum them. The residual is the difference. `sane_analyze identical` does the same check sample by sample.
 
 Renders don't depend on the VM's audio timing, so you can repeat them and compare across builds.
 

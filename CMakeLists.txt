@@ -14,6 +14,7 @@ else()
 endif()
 option(SANE_BUILD_PLUGIN "Build the SANE VST3 plugin (needs the iPlug2 submodule and VST3 SDK)" ${_sane_plugin_default})
 option(SANE_BUILD_TESTS  "Build the DSP unit tests (fetches Catch2)" ON)
+option(SANE_BUILD_TOOLS  "Build the offline analysis tools (sane_analyze)" ON)
 
 include(FetchContent)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -44,6 +45,22 @@ add_library(sane_dsp STATIC
     source/dsp/analysis/SpectrumAnalyzer.cpp
 )
 target_include_directories(sane_dsp PUBLIC source)
+
+# ---------------------------------------------------------------------------
+# Offline tools: WAV I/O and null analysis for rendered files (see docs/dev-environment.md)
+# ---------------------------------------------------------------------------
+if(SANE_BUILD_TOOLS OR SANE_BUILD_TESTS)
+    add_library(sane_tools STATIC
+        tools/NullReport.cpp
+        tools/WavFile.cpp
+    )
+    target_include_directories(sane_tools PUBLIC tools)
+    target_link_libraries(sane_tools PUBLIC sane_dsp)
+endif()
+if(SANE_BUILD_TOOLS)
+    add_executable(sane_analyze tools/sane_analyze.cpp)
+    target_link_libraries(sane_analyze PRIVATE sane_tools)
+endif()
 
 # ---------------------------------------------------------------------------
 # Plugin (iPlug2)
