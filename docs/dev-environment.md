@@ -110,7 +110,21 @@ Save the configured setup as a template project, then take a checkpoint (e.g. `r
 2. Put the reference mix on its own track. Set the SANE bus track to 4 channels, add a send from the reference track to that bus on channels 3/4 (SANE's sidechain), and turn off the reference track's master send.
 3. **Keep monitoring volume low** while correction features are in development. SANE's output guard replaces NaN/Inf with silence and hard-clips at 0 dBFS, but a dev build can still produce unpleasant (if clipped) noise.
 
-Copy test audio into the VM (e.g. `C:\dev\test-audio`) rather than reading it through a shared folder.
+### Test audio
+
+Keep test audio in the VM's clone of the repo, under `local/`. Git ignores that folder, and audio file types are ignored everywhere, so nothing there can be committed. Copy audio into the VM rather than reading it through a shared folder. Suggested layout, one folder per song or test case:
+
+```
+local/
+  test-audio/
+    <song-name>/
+      reference/   mix.wav                    (sidechain, channels 3/4)
+      stems/       drums.wav, bass.wav, ...    (routed to the SANE bus)
+  sessions/        <song-name>.rpp            (REAPER projects with the routing set up)
+  renders/         offline renders for null comparisons
+```
+
+A song's stems and reference should share a sample rate and length and start at the same sample. Any offset between them shows up as a residual (mostly at high frequencies) that looks like a separation error.
 
 ### Render, don't just listen
 
