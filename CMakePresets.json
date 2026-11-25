@@ -7,31 +7,28 @@
       "binaryDir": "${sourceDir}/build/${presetName}"
     },
     {
-      "name": "debug",
-      "inherits": "base",
-      "displayName": "Debug (plugin + tests)",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
-    },
-    {
-      "name": "release",
-      "inherits": "base",
-      "displayName": "Release (plugin + tests)",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
-    },
-    {
       "name": "tests",
       "inherits": "base",
-      "displayName": "Tests only (no JUCE)",
+      "displayName": "DSP tests only (WSL/Linux, no iPlug2)",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SANE_BUILD_PLUGIN": "OFF" }
+    },
+    {
+      "name": "vs",
+      "inherits": "base",
+      "displayName": "Windows VM: Visual Studio 2022, x64 (plugin + tests)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "cacheVariables": { "SANE_BUILD_PLUGIN": "ON" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     }
   ],
   "buildPresets": [
-    { "name": "debug",   "configurePreset": "debug",   "configuration": "Debug" },
-    { "name": "release", "configurePreset": "release", "configuration": "Release" },
-    { "name": "tests",   "configurePreset": "tests",   "configuration": "Debug" }
+    { "name": "tests",      "configurePreset": "tests" },
+    { "name": "vs-debug",   "configurePreset": "vs", "configuration": "Debug" },
+    { "name": "vs-release", "configurePreset": "vs", "configuration": "Release" }
   ],
   "testPresets": [
-    { "name": "debug", "configurePreset": "debug", "configuration": "Debug", "output": { "outputOnFailure": true } },
-    { "name": "tests", "configurePreset": "tests", "configuration": "Debug", "output": { "outputOnFailure": true } }
+    { "name": "tests",    "configurePreset": "tests", "output": { "outputOnFailure": true } },
+    { "name": "vs-debug", "configurePreset": "vs", "configuration": "Debug", "output": { "outputOnFailure": true } }
   ]
 }

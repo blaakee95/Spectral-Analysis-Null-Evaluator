@@ -1,6 +1,6 @@
 # SANE metrics and processors
 
-What each analysis and correction does, with formulas and units. Keep this in step with `source/dsp/`.
+What each analysis, correction and safety stage does, with formulas and units. Keep this in step with `source/dsp/`.
 
 ## Analysis
 
@@ -16,3 +16,12 @@ _Planned: level match, correlation, spectral (per-band) difference._
 ## Correction
 
 _Planned: artifact-correction processors (see `dsp/correction/`)._
+
+## Safety
+
+### Output guard (`dsp/safety/OutputGuard`)
+Applied to every output channel at the end of each block:
+- NaN and ±Inf samples are replaced with 0.
+- All other samples are hard-clipped to ±1.0 (0 dBFS).
+
+It exists to protect ears and monitors from numerical bugs in correction code. It is not a limiter and should never engage on healthy audio.

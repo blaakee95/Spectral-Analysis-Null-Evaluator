@@ -5,7 +5,8 @@ FetchContent_Declare(Catch2
 FetchContent_MakeAvailable(Catch2)
 
 add_executable(sane_tests
-    test_NullResidual.cpp)
+    test_NullResidual.cpp
+    test_OutputGuard.cpp)
 target_link_libraries(sane_tests PRIVATE sane_dsp Catch2::Catch2WithMain)
 
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)

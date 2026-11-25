@@ -1,8 +1,10 @@
 # SANE: Spectral Analysis Null Effector
 
-A VST3 plugin for checking, and eventually correcting, stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they?
+An open-source (MIT) VST3 plugin for checking, and eventually correcting, stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they?
 
-Status: early scaffold. The plugin passes audio through unchanged; the null-residual analysis exists in `source/dsp` with unit tests but isn't wired into the plugin yet.
+Status: early scaffold. The plugin passes audio through unchanged (behind an output safety guard). The null-residual analysis exists in `source/dsp` with unit tests but isn't wired into the plugin yet.
+
+Built with [iPlug2](https://github.com/iPlug2/iPlug2) and the Steinberg VST3 SDK. Both are permissively licensed, so SANE can stay MIT. See `THIRD_PARTY_NOTICES.md`.
 
 ## DAW setup
 
@@ -17,41 +19,49 @@ DAW latency compensation keeps the two signals aligned. SANE only sees the sum, 
 ## Repository layout
 
 ```
+config.h              iPlug2 plugin config: name, IDs, channel I/O (stems + reference sidechain)
+resources/            Windows resource script, icon, font
 source/
-  PluginProcessor.*   JUCE processor: main bus (stems) + sidechain bus (reference)
-  PluginEditor.*      UI entry point
-  dsp/analysis/       analysis in plain C++ (no JUCE), unit-tested
+  SANE.h / SANE.cpp   iPlug2 plugin class and UI
+  dsp/analysis/       analysis in plain C++ (no framework), unit-tested
   dsp/correction/     artifact-correction processors (planned)
+  dsp/safety/         output guard (NaN/Inf -> silence, hard clip at 0 dBFS)
   ui/                 UI components (planned)
 tests/                Catch2 tests; test signals are generated in code
-docs/metrics.md       what each analysis/correction measures or does
-cmake/                CMake helper modules
+external/iPlug2/      iPlug2 framework (git submodule, pinned)
+docs/                 metrics.md, dev-environment.md
 ```
 
 **No audio goes in this repo.** `.gitignore` excludes common audio formats everywhere. Keep personal test sessions and audio in `local/`, which is ignored.
 
 ## Building
 
-Requires CMake 3.22+ and a C++20 compiler. JUCE 8.0.15 and Catch2 v3.16.1 are fetched automatically on first configure.
+Clone with submodules:
 
 ```bash
-cmake --preset debug          # plugin + tests
-cmake --build --preset debug
-ctest --preset debug
+git clone --recurse-submodules https://github.com/blaakee95/Spectral-Analysis-Null-Effector.git
+# or, in an existing clone:
+git submodule update --init
 ```
 
-To build only the DSP tests (no JUCE, no GUI dependencies):
+**DSP tests (WSL/Linux, macOS or Windows; no iPlug2 needed):**
 
 ```bash
 cmake --preset tests && cmake --build --preset tests && ctest --preset tests
 ```
 
-The built plugin is at `build/<preset>/SANE_artefacts/<config>/VST3/SANE.vst3`.
+**Plugin (Windows, Visual Studio 2022):** fetch the VST3 SDK once, then build:
 
-- **Windows DAWs:** build on Windows (Visual Studio 2022 / MSVC). A build made inside WSL produces a Linux plugin that Windows DAWs can't load.
-- **Linux:** JUCE needs development packages:
-  `sudo apt install libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev`
+```bash
+cd external/iPlug2/Dependencies/IPlug && ./download-vst3-sdk.sh v3.8.1_build_84   # Git Bash
+```
+```bat
+cmake --preset vs
+cmake --build --preset vs-debug --target SANE-vst3
+```
 
-## Licensing note
+Plugin development happens in an isolated Hyper-V VM. See [docs/dev-environment.md](docs/dev-environment.md) for the setup, the build/debug workflow and DAW testing.
 
-JUCE 8 is dual-licensed (AGPLv3 or commercial). Sort out the licence before distributing the plugin.
+## Licence
+
+MIT. See `LICENSE`. Third-party components and their licences are listed in `THIRD_PARTY_NOTICES.md`.
