@@ -50,6 +50,15 @@ Clone *inside* the VM, not through a shared folder (shared folders are slow and 
 git clone --recurse-submodules https://github.com/blaakee95/Spectral-Analysis-Null-Effector.git C:\dev\SANE
 ```
 
+If you cloned without `--recurse-submodules`, `external/iPlug2` will be empty and the build steps below will fail. Fetch it with:
+
+```bat
+cd C:\dev\SANE
+git submodule update --init
+```
+
+The paths in this guide assume `C:\dev\SANE`. If you cloned somewhere else, change them to match.
+
 The repo is private, so the VM needs GitHub credentials. Give it a **fine-grained personal access token scoped to this one repository** (Contents: read/write), not your main login. If the VM is ever compromised, only this repo is exposed, and you can revoke the token on its own.
 
 ## Building the plugin (in the VM)
@@ -63,9 +72,11 @@ cd /c/dev/SANE/external/iPlug2/Dependencies/IPlug
 ```bat
 cd C:\dev\SANE
 cmake --preset vs
-cmake --build --preset vs-debug --target SANE-vst3
+cmake --build --preset vs-debug --target SANE-vst3 sane_tests
 ctest --preset vs-debug
 ```
+
+Build `sane_tests` along with the plugin. Without it, `ctest` reports "No tests were found". These commands work from any shell (Git Bash, PowerShell or cmd). You don't need a Developer Command Prompt, because the Visual Studio generator finds MSVC by itself.
 
 Output: `build\vs\out\SANE.vst3`. iPlug2 also deploys a copy to `%LOCALAPPDATA%\Programs\Common\VST3` (per-user, no admin rights needed). To debug, open `build\vs\SANE.sln` in Visual Studio, set REAPER as the debug host (`-DIPLUG2_DEBUG_HOST=C:/dev/reaper/reaper.exe` at configure time), and press F5.
 
