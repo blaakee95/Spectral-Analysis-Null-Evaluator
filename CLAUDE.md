@@ -16,8 +16,8 @@ cmake --build --preset vs-release --target sane_analyze        # offline analysi
 The standard test project is `local/test-audio/love-come-down/Love Come Down.rpp` (git-ignored, never commit it). In this VM, REAPER is at `C:\.DEV\REAPER\reaper.exe`.
 
 Test songs (details and expected results in `docs/dev-environment.md`, "Test songs"):
-- **Love Come Down** (`local/test-audio/love-come-down/`): MP3, 44.1 kHz, the standard test. Its stems sum +2.49 dB hot, so its broadband null (−9.5 dB) is dominated by that offset.
-- **Hangar 18** (`local/test-audio/hangar-18/`): WAV, 44.1 kHz, lossless, with no level offset, so it's the cleaner residual test.
+- **Love Come Down** (`local/test-audio/love-come-down/`): MP3, 44.1 kHz, the standard test. Partial separation: "other" holds all the remaining instruments plus the residual. Its stems sum +2.49 dB hot, so its broadband null (−9.5 dB) is dominated by that offset.
+- **Hangar 18** (`local/test-audio/hangar-18/`): WAV, 44.1 kHz, lossless, with no level offset, so it's the cleaner residual test. Full separation: every instrument has its own stem, and "other" is only the separation residual.
 
 Run the render check on both:
 

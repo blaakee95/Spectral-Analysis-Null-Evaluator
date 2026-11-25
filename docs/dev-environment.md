@@ -133,10 +133,17 @@ A song's stems and reference should share a sample rate and length and start at 
 
 Both songs have a project in `local/test-audio/<song>/` and a baseline, and both are checked with `render_check.py`:
 
-| Song | Format | Length | Stems | Project |
-|---|---|---|---|---|
-| **Love Come Down** (standard) | **MP3** (320 kbps), 44.1 kHz | 6:05 | bass, drums, electric guitars, keys, other, vocals | `love-come-down/Love Come Down.rpp` |
-| **Hangar 18** (demo) | **WAV** (24-bit PCM), 44.1 kHz | 0:57 | bass, drums, lead guitars, rhythm guitars, other, vocals | `hangar-18/Hangar 18.rpp` |
+| Song | Format | Length | Separation | Stems | Project |
+|---|---|---|---|---|---|
+| **Love Come Down** (standard) | **MP3** (320 kbps), 44.1 kHz | 6:05 | **partial** | bass, drums, electric guitars, keys, other, vocals | `love-come-down/Love Come Down.rpp` |
+| **Hangar 18** (demo) | **WAV** (24-bit PCM), 44.1 kHz | 0:57 | **full** | bass, drums, lead guitars, rhythm guitars, other, vocals | `hangar-18/Hangar 18.rpp` |
+
+The two separate the "other" stem differently:
+
+- **Hangar 18: full separation.** Every instrument has its own stem, and "other" holds only the separation residual: whatever the separator couldn't assign to an instrument.
+- **Love Come Down: partial separation.** Only some instruments have their own stems. "Other" holds all the remaining instruments as well as the residual.
+
+So Hangar 18's "other" stem shows directly how much the separator left unassigned, while Love Come Down's can't be read that way. Keep this in mind for any per-stem feature. In both songs the stems still sum to the full mix, so the null checks treat them the same.
 
 Accepted results (`baseline.json` in each folder):
 
