@@ -80,11 +80,41 @@ Build `sane_tests` along with the plugin. Without it, `ctest` reports "No tests 
 
 Output: `build\vs\out\SANE.vst3`. iPlug2 also deploys a copy to `%LOCALAPPDATA%\Programs\Common\VST3` (per-user, no admin rights needed). To debug, open `build\vs\SANE.sln` in Visual Studio, set REAPER as the debug host (`-DIPLUG2_DEBUG_HOST=C:/dev/reaper/reaper.exe` at configure time), and press F5.
 
+## REAPER settings for the VM
+
+Hyper-V has no virtual sound card. The only output is **Remote Audio**, which Enhanced Session redirects to the host over RDP.
+
+- **Audio device** (*Preferences → Audio → Device*): **WASAPI, Shared mode**, output *Remote Audio*. ASIO and exclusive mode don't work in the VM, and ASIO4ALL doesn't help.
+  - Buffer **1024–2048 samples**. RDP audio is jittery, and small buffers cause dropouts that look like plugin bugs but aren't.
+  - Match the sample rate to the device (usually 48 kHz) so REAPER isn't resampling.
+  - For correctness work where you don't need to hear anything, choose **Dummy Audio** instead. It avoids RDP glitches completely, and rendering still works.
+- **Anticipative FX** (*Preferences → Audio → Buffering*): turn it **off** while debugging. It runs FX ahead of time on worker threads, which makes breakpoints and timing logs confusing.
+- **One plugin path only** (*Preferences → Plug-ins → VST*): add either `build\vs\out` or `%LOCALAPPDATA%\Programs\Common\VST3`, not both. With both, two copies of SANE appear and it's easy to load the old one.
+- **Re-scan after each rebuild**: *Re-scan*, or *Clear cache/re-scan* if parameters or channel I/O changed. REAPER caches plugin info, and stale entries cause confusing behaviour.
+- **Crash isolation**: on the SANE FX instance, right-click → *Run as → Dedicated process*, so a crash kills only the plugin host, not REAPER. Switch back to in-process when debugging with F5, or Visual Studio's breakpoints won't be hit.
+
+Save the configured setup as a template project, then take a checkpoint (e.g. `reaper-configured`).
+
 ## Testing in REAPER
 
 1. Put the stems on tracks routed to a folder/bus track; insert SANE first on the bus.
 2. Put the reference mix on its own track. Set the SANE bus track to 4 channels, add a send from the reference track to that bus on channels 3/4 (SANE's sidechain), and turn off the reference track's master send.
 3. **Keep monitoring volume low** while correction features are in development. SANE's output guard replaces NaN/Inf with silence and hard-clips at 0 dBFS, but a dev build can still produce unpleasant (if clipped) noise.
+
+Copy test audio into the VM (e.g. `C:\dev\test-audio`) rather than reading it through a shared folder.
+
+### Render, don't just listen
+
+Live playback in the VM depends on RDP timing, so judge results from offline renders:
+
+1. Render the SANE bus with *File → Render* (offline, full speed) to WAV.
+2. To compare two builds, or a render against an expected result, put both on tracks, invert the polarity of one and sum them. The residual is the difference.
+
+Renders don't depend on the VM's audio timing, so you can repeat them and compare across builds.
+
+### Limits of the VM
+
+CPU usage and latency in the VM are not representative of real hardware. Do performance tuning and critical listening with a release build on bare metal.
 
 ## Using Claude Code
 
