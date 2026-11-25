@@ -51,6 +51,7 @@ if(SANE_BUILD_PLUGIN)
         SOURCES
             source/SANE.cpp
             source/SANE.h
+            source/ui/GLSupport.h
             resources/resource.h
         RESOURCES
             resources/fonts/Roboto-Regular.ttf

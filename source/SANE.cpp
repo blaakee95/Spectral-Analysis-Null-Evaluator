@@ -5,6 +5,7 @@
 
 #if IPLUG_EDITOR
 #include "IControls.h"
+#include "ui/GLSupport.h"
 #endif
 
 SANE::SANE(const InstanceInfo& info)
@@ -18,7 +19,13 @@ SANE::SANE(const InstanceInfo& info)
 #endif
 
 #if IPLUG_EDITOR
-  mMakeGraphicsFunc = [&]() {
+  mMakeGraphicsFunc = [&]() -> IGraphics* {
+    // Without OpenGL 2.0 the editor would crash the host, so run without it.
+    if (!sane::ui::hasOpenGL2())
+    {
+      DBGMSG("SANE: OpenGL 2.0 is not available; the editor is disabled.\n");
+      return nullptr;
+    }
     return MakeGraphics(*this, PLUG_WIDTH, PLUG_HEIGHT, PLUG_FPS, 1.);
   };
 
