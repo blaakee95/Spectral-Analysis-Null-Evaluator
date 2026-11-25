@@ -93,6 +93,15 @@ Hyper-V has no virtual sound card. The only output is **Remote Audio**, which En
 - **Re-scan after each rebuild**: *Re-scan*, or *Clear cache/re-scan* if parameters or channel I/O changed. REAPER caches plugin info, and stale entries cause confusing behaviour.
 - **Crash isolation**: on the SANE FX instance, right-click → *Run as → Dedicated process*, so a crash kills only the plugin host, not REAPER. Switch back to in-process when debugging with F5, or Visual Studio's breakpoints won't be hit.
 
+### OpenGL for the plugin UI (Mesa)
+
+Hyper-V's video adapter only provides Windows' software OpenGL 1.1 ("GDI Generic"), and SANE's UI needs OpenGL 2.0. Without a better driver, SANE runs but its window stays empty. To fix that for REAPER only, use Mesa's software OpenGL driver:
+
+1. Download `mesa3d-<version>-release-msvc.7z` from [mesa-dist-win releases](https://github.com/pal1000/mesa-dist-win/releases). Windows 11's built-in `tar -xf` can extract it.
+2. Copy `opengl32.dll`, `libgallium_wgl.dll` and `dxil.dll` from its `x64` folder into the REAPER folder, next to `reaper.exe`.
+
+REAPER then gets OpenGL 4.6, rendered on the CPU. Nothing else on the system changes, and deleting the three DLLs undoes it. Don't put Mesa in `System32`: the empty-editor fallback is the behaviour real users without OpenGL 2.0 get, so keep it testable with other hosts.
+
 Save the configured setup as a template project, then take a checkpoint (e.g. `reaper-configured`).
 
 ## Testing in REAPER
