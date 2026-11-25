@@ -18,8 +18,8 @@ _deps/
 *.vst3
 
 # IDE / OS
-.vscode/
-.idea/
+.vscode
+.idea
 .vs/
 CMakeUserPresets.json
 .DS_Store
@@ -27,3 +27,15 @@ Thumbs.db
 
 # Personal test sessions and audio
 local/
+
+# Shell, tool and Claude Code files at the repo root
+# (the Claude Code sandbox mounts placeholders for these)
+/.bash_profile
+/.bashrc
+/.profile
+/.zprofile
+/.zshrc
+/.gitconfig
+/.ripgreprc
+/.mcp.json
+/.claude/
