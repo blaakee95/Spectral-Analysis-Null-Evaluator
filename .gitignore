@@ -1,0 +1,30 @@
+# Audio never goes in the repo
+*.wav
+*.flac
+*.aif
+*.aiff
+*.mp3
+*.ogg
+*.m4a
+*.opus
+*.w64
+*.caf
+
+# Build output
+build/
+out/
+cmake-build-*/
+_deps/
+JuceLibraryCode/
+*.vst3
+
+# IDE / OS
+.vscode/
+.idea/
+.vs/
+CMakeUserPresets.json
+.DS_Store
+Thumbs.db
+
+# Personal test sessions and audio
+local/
