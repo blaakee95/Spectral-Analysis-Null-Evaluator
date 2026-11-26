@@ -15,6 +15,7 @@ add_executable(sane_tests
     test_PhaseAnalysis.cpp
     test_SpectrumAccuracy.cpp
     test_SpectrumAnalyzer.cpp
+    test_SpectrumGeometry.cpp
     test_TapCheck.cpp
     test_TransientAnalyzer.cpp
     test_OutputGuard.cpp)

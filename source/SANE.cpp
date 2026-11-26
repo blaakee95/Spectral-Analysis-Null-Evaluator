@@ -46,6 +46,7 @@ SANE::SANE(const InstanceInfo& info)
     using namespace sane::ui;
 
     pGraphics->AttachPanelBackground(toIColor(palette::background));
+    pGraphics->EnableMouseOver(true); // the Spectrum view's hover readout
     pGraphics->LoadFont("Roboto-Regular", ROBOTO_FN);
 
     const IRECT bounds = pGraphics->GetBounds().GetPadded(-12.f);

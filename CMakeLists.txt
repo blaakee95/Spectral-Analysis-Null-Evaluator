@@ -83,6 +83,7 @@ if(SANE_BUILD_PLUGIN)
             source/ui/GLSupport.h
             source/ui/PhaseControl.h
             source/ui/SpectrumControls.h
+            source/ui/SpectrumGeometry.h
             source/ui/SummaryControl.h
             source/ui/TransientControls.h
             resources/resource.h

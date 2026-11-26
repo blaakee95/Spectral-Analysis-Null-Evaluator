@@ -5,6 +5,7 @@
 //                            as a gray fill, stems (main input) as a yellow line, and
 //                            the gap between them filled red (stems louder) or blue (stems quieter).
 //                            In residual mode the gap is replaced by the null residual's spectrum.
+//                            Hovering shows the values at the display point under the mouse.
 //   DeltaHistoryControl    - the delta over the last few seconds, time x log frequency.
 //
 // Both are fed DisplayFrames from SANE::OnIdle via SendControlMsgFromDelegate and are linked to
@@ -14,6 +15,7 @@
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "ui/CaptureView.h"
 #include "ui/ColorMaps.h"
+#include "ui/SpectrumGeometry.h"
 
 #ifdef IGRAPHICS_NANOVG
 #include "nanovg.h"
@@ -241,7 +243,7 @@ public:
   SpectrumOverlayControl(const IRECT& bounds, int modeParamIdx)
   : IControl(bounds, modeParamIdx)
   {
-    SetIgnoreMouse(true);
+    // Takes the mouse only for the hover readout; clicks do nothing.
     mFrame.stemsDb.fill(analysis::kSpectrumFloorDb);
     mFrame.refDb.fill(analysis::kSpectrumFloorDb);
     mFrame.residualDb.fill(analysis::kSpectrumFloorDb);
@@ -267,17 +269,32 @@ public:
     SetDirty(false);
   }
 
+  void OnMouseOver(float x, float y, const IMouseMod& mod) override
+  {
+    IControl::OnMouseOver(x, y, mod);
+    mHover = PlotRect().Contains(x, y);
+    mHoverX = x;
+    SetDirty(false);
+  }
+
+  void OnMouseOut() override
+  {
+    IControl::OnMouseOut();
+    mHover = false;
+    SetDirty(false);
+  }
+
   void Draw(IGraphics& g) override
   {
     using detail::kSpectrumPoints;
 
     g.FillRect(toIColor(palette::background), mRECT);
     const IRECT legend = mRECT.GetFromTop(18.f).GetReducedFromLeft(34.f);
-    const IRECT plot = mRECT.GetReducedFromLeft(34.f).GetReducedFromBottom(18.f).GetReducedFromTop(22.f).GetReducedFromRight(4.f);
+    const IRECT plot = PlotRect();
     DrawGrid(g, plot);
 
-    const auto x = [&](std::size_t i) { return plot.L + plot.W() * static_cast<float>(i) / static_cast<float>(kSpectrumPoints - 1); };
-    const auto y = [&](float db) { return plot.T + plot.H() * (kTopDb - std::clamp(db, kBottomDb, kTopDb)) / (kTopDb - kBottomDb); };
+    const auto x = [&](std::size_t i) { return spectrumPointX(i, plot.L, plot.W()); };
+    const auto y = [&](float db) { return spectrumLevelY(db, plot.T, plot.H(), kTopDb, kBottomDb); };
     const bool residualMode = GetValue() > 0.5;
     const auto& f = mFrame;
 
@@ -311,10 +328,110 @@ public:
     else
       detail::drawLegend(g, legend, {reference, stemsItem});
 
-    detail::drawNotice(g, plot, detail::referenceNotice(f));
+    const char* notice = detail::referenceNotice(f);
+    detail::drawNotice(g, plot, notice);
+    if (mHover)
+      DrawHover(g, plot, residualMode);
   }
 
 private:
+  IRECT PlotRect() const { return mRECT.GetReducedFromLeft(34.f).GetReducedFromBottom(18.f).GetReducedFromTop(22.f).GetReducedFromRight(4.f); }
+
+  /** Hover readout: a line at the display point under the mouse, a dot on each curve there, and a box
+      with that point's frequency and the values drawn at it (the smoothed display values). */
+  void DrawHover(IGraphics& g, const IRECT& plot, bool residualMode)
+  {
+    const auto& f = mFrame;
+    const std::size_t i = spectrumPointAtX(mHoverX, plot.L, plot.W());
+    const float xp = spectrumPointX(i, plot.L, plot.W());
+    const auto y = [&](float db) { return spectrumLevelY(db, plot.T, plot.H(), kTopDb, kBottomDb); };
+    const float stems = f.stemsDb[i], ref = f.refDb[i];
+    const bool silent = stems < analysis::kDeltaGateDb && ref < analysis::kDeltaGateDb;
+
+    g.DrawLine(IColor(140, 255, 255, 255), xp, plot.T, xp, plot.B);
+    if (f.refPresent)
+      g.FillCircle(toIColor(palette::referenceLine), xp, y(ref), 3.f);
+    g.FillCircle(toIColor(palette::stemsLine), xp, y(stems), 3.f);
+
+    // Rows of the box: a label on the left and, where there is one, a value right-aligned in a
+    // column, so the numbers line up. Rows without a value (the frequency, notices) span the box.
+    struct Row
+    {
+      char label[32];
+      char value[32];
+      Rgba colour;
+    };
+    Row rows[5];
+    int n = 0;
+    const auto add = [&](Rgba colour, const char* label, const char* fmt = "", double v = 0.0) {
+      std::snprintf(rows[n].label, sizeof(rows[n].label), "%s", label);
+      std::snprintf(rows[n].value, sizeof(rows[n].value), fmt, v);
+      rows[n++].colour = colour;
+    };
+    const double hz = analysis::spectrumPointHz(i);
+    char freq[32];
+    if (hz >= 1000.0)
+      std::snprintf(freq, sizeof(freq), "%.2f kHz", hz / 1000.0);
+    else
+      std::snprintf(freq, sizeof(freq), "%.0f Hz", hz);
+    add(palette::gridLabel, freq);
+    if (f.refPresent)
+      add(palette::referenceLine, "Reference:", "%.1f dB", ref);
+    add(palette::stemsLine, "Stems:", "%.1f dB", stems);
+    if (!f.refPresent)
+      add(palette::gridLabel, "No reference");
+    else if (silent)
+      add(palette::gridLabel, "Both silent");
+    else if (residualMode)
+      add(palette::historyResidual, "Residual:", "%.1f dB", analysis::residualRelativeDb(f.residualDb[i], stems, ref));
+    else
+    {
+      // Stems minus reference, signed. Anything that rounds to 0.0 shows as an unsigned, gray 0.0
+      // (no "-0.0"); otherwise red when the stems are louder, blue when quieter.
+      const float d = analysis::levelDeltaDb(stems, ref);
+      if (std::fabs(d) < 0.05f)
+        add(palette::gridLabel, "Diff:", "0.0 dB");
+      else
+        add(d > 0.f ? palette::historyLouder : palette::historyQuieter, "Diff:", "%+.1f dB", d);
+    }
+
+    const IText text(12.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near, EVAlign::Middle);
+    const float gap = 10.f; // between the label column and the value column
+    float labelW = 0.f, valueW = 0.f, spanW = 0.f;
+    for (int k = 0; k < n; k++)
+    {
+      IRECT measured;
+      const float lw = g.MeasureText(text, rows[k].label, measured);
+      if (rows[k].value[0] == '\0')
+        spanW = std::max(spanW, lw);
+      else
+      {
+        labelW = std::max(labelW, lw);
+        valueW = std::max(valueW, g.MeasureText(text, rows[k].value, measured));
+      }
+    }
+    const float lineH = 16.f, pad = 6.f;
+    const float boxW = std::max(spanW, labelW + gap + valueW) + 2.f * pad, boxH = n * lineH + pad;
+    // Beside the line, flipped to the left near the right edge, at the top of the plot.
+    const float left = xp + 10.f + boxW <= plot.R ? xp + 10.f : xp - 10.f - boxW;
+    const IRECT box(left, plot.T + 4.f, left + boxW, plot.T + 4.f + boxH);
+    g.FillRoundRect(IColor(225, 24, 24, 28), box, 4.f);
+    g.DrawRoundRect(toIColor(palette::grid), box, 4.f);
+    for (int k = 0; k < n; k++)
+    {
+      IText t = text;
+      t.mFGColor = toIColor(rows[k].colour);
+      const float top = box.T + pad / 2.f + k * lineH;
+      const IRECT row(box.L + pad, top, box.R - pad, top + lineH);
+      g.DrawText(t, rows[k].label, row);
+      if (rows[k].value[0] != '\0')
+      {
+        t.mAlign = EAlign::Far;
+        g.DrawText(t, rows[k].value, row);
+      }
+    }
+  }
+
   void DrawGrid(IGraphics& g, const IRECT& plot)
   {
     detail::drawFreqGrid(g, plot, mRECT.B);
@@ -324,7 +441,7 @@ private:
     char buf[16];
     for (float db = 0.f; db >= kBottomDb; db -= 12.f)
     {
-      const float yp = plot.T + plot.H() * (kTopDb - db) / (kTopDb - kBottomDb);
+      const float yp = spectrumLevelY(db, plot.T, plot.H(), kTopDb, kBottomDb);
       g.DrawLine(gridColor, plot.L, yp, plot.R, yp);
       std::snprintf(buf, sizeof(buf), "%.0f", db);
       g.DrawText(dbText, buf, IRECT(mRECT.L, yp - 7.f, plot.L - 5.f, yp + 7.f));
@@ -333,6 +450,8 @@ private:
 
   analysis::DisplayFrame mFrame;
   bool mCaptureMode = false;
+  bool mHover = false;  // the mouse is over the plot
+  float mHoverX = 0.f;
 };
 
 // ---------------------------------------------------------------------------------------------

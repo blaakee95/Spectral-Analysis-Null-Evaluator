@@ -59,8 +59,8 @@ Prove the analyzer is fed exactly what SANE receives.
 ## Later
 
 - ☑ **Show dropped packets in the UI.** Each queued packet carries how many were dropped just before it. Live, the capture bar shows an orange "Skipped … of audio just now" for 10 s after a drop; a snapshot marks each gap in its overview and counts them in the summary line. Verified in the render checks: the tap dump records the marks, and every step between consecutive packets' song positions must equal (1 + dropped) packets. Both test songs: all marks exact (471 and 691 dropped packets marked, matching the counter; 71,600 steps, 0 wrong).
-- ☐ **Drawing geometry:** move value-to-y, point-to-x and the red/blue band construction into pure functions with unit tests.
-- ☐ **Hover readout** on the Spectrum view (frequency, reference dB, stems dB, delta), so users and developers can check the plot against known input.
+- ◐ **Drawing geometry:** value-to-y and point-to-x (and x back to the nearest point, for the hover readout) are pure functions in `ui/SpectrumGeometry.h`, tested in `tests/test_SpectrumGeometry.cpp`. Still to do: the red/blue band construction (`detail::fillDeltaBand`).
+- ☑ **Hover readout** on the Spectrum view: a line at the display point under the mouse, dots on both curves, and a box with the point's frequency, the reference and stems levels as drawn, and the delta (or residual depth in Residual mode). The point is chosen with the tested geometry, so the readout reports the point actually drawn under the mouse.
 - ☐ **Independent numpy reference**, written from `metrics.md`, compared frame by frame with a `sane_analyze` frame dump.
 - ☐ **Calibration REAPER project** with known answers (a +6 dB bump at 1 kHz, stems late by 10 samples) for a quick visual check after UI changes.
 - ☐ **Reality check against a real separator** (not a correctness proof: a separator's output has no known answer). For example, Spleeter's standard models only separate up to about 11 kHz, so SANE should show a blue shelf above that.

@@ -84,7 +84,9 @@ It keeps showing the last result when you stop playback. While you're in a snaps
 
 **What you see:** the mix's frequency content as a gray area, and the stems' as a yellow line, from low (left) to high (right). Below it, the history strip shows the same thing over the last several seconds, with time running left to right and low frequencies at the bottom.
 
-**Controls:** the **Level / Residual** switch at the top right.
+**Controls:** the **Level / Residual** switch at the top right, and the mouse:
+
+- **Hover** over the graph to read exact values. A line marks the frequency under the mouse, and a box shows that frequency, the mix's and the stems' levels there, and the difference between them: positive (red) when the stems are louder, negative (blue) when they're quieter (or, in Residual mode, how far the leftover is below the mix). It shows the values exactly as drawn, so it works the same on a snapshot.
 
 - **Level:** the space between the yellow line and the gray area is filled **red** where the stems are louder and **blue** where they're quieter. Use it to find frequency ranges the stems have lost or gained: a blue low end means the stems are missing bass. An even, thin band of one colour all the way across is just a level offset.
 - **Residual:** shows, in **orange**, what's left when the stems are subtracted from the mix. The less orange, the better. Unlike Level, this also shows timing and polarity problems: the stems can have the right tone but still fail to cancel.
