@@ -49,7 +49,7 @@ add_library(sane_dsp STATIC
 target_include_directories(sane_dsp PUBLIC source)
 
 # ---------------------------------------------------------------------------
-# Offline tools: WAV I/O and null analysis for rendered files (see docs/dev-environment.md)
+# Offline tools: WAV I/O and null analysis for rendered files (see .dev/docs/dev-environment.md)
 # ---------------------------------------------------------------------------
 if(SANE_BUILD_TOOLS OR SANE_BUILD_TESTS)
     add_library(sane_tools STATIC

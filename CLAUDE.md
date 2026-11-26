@@ -1,21 +1,28 @@
 # SANE: notes for coding agents
 
-SANE is a VST3 plugin (iPlug2) that compares summed stems (main input) against a reference mix (sidechain). Read `README.md` for the layout, `docs/dev-environment.md` for the environment and testing, and `docs/metrics.md` for what each analysis computes.
+SANE is a VST3 plugin (iPlug2) that compares summed stems (main input) against a reference mix (sidechain). Read `README.md` for the layout, `.dev/docs/dev-environment.md` for the environment and testing, and `docs/metrics.md` for what each analysis computes. Developer docs are in `.dev/docs/` (index: `.dev/docs/README.md`); `docs/` is for user-facing material.
+
+**Rebuilding or setting up a VM?** Follow `.dev/docs/dev-env-restore.md` step by step. It says which steps need the user (GUI, accounts, the cloud drive): stop and ask at those instead of guessing.
 
 ## Build and test
 
 ```bash
 cmake --preset vs                                              # once, or after CMakeLists changes
-cmake --build --preset vs-debug --target SANE-vst3 sane_tests  # plugin + unit tests
-./build/vs/tests/Debug/sane_tests.exe                          # unit tests (Catch2)
-cmake --build --preset vs-release --target sane_analyze        # offline analysis tool (Release: fast)
+cmake --build --preset vs-release --target SANE-vst3 sane_analyze  # plugin (Release: the build REAPER uses) + analysis tool
+cmake --build --preset vs-debug --target sane_tests                # unit tests
+./build/vs/tests/Debug/sane_tests.exe                              # run them (Catch2)
+```
+
+Debug and Release plugin builds deploy to the same place, so a Debug `SANE-vst3` build replaces the Release one in REAPER. That's fine for debugging with breakpoints, but rebuild Release afterwards, because Debug captures are about 25x slower.
+
+```bash
 ```
 
 ## Verify changes against the test songs
 
 The standard test project is `local/test-audio/love-come-down/Love Come Down.rpp` (git-ignored, never commit it). In this VM, REAPER is at `C:\.DEV\REAPER\reaper.exe`.
 
-Test songs (details and expected results in `docs/dev-environment.md`, "Test songs"):
+Test songs (details and expected results in `.dev/docs/dev-environment.md`, "Test songs"):
 - **Love Come Down** (`local/test-audio/love-come-down/`): MP3, 44.1 kHz, the standard test. Partial separation: "other" holds all the remaining instruments plus the residual. Its stems sum +2.49 dB hot, so its broadband null (−9.5 dB) is dominated by that offset.
 - **Hangar 18** (`local/test-audio/hangar-18/`): WAV, 44.1 kHz, lossless, with no level offset, so it's the cleaner residual test. Full separation: every instrument has its own stem, and "other" is only the separation residual.
 
@@ -26,8 +33,9 @@ SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/te
 SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/test-audio/hangar-18/Hangar 18.rpp"
 ```
 
-- Run the unit tests after any change, and the render check after any change to the plugin or to analysis code. It must print `RESULT: PASS`. The expected figures and what they mean are in `docs/dev-environment.md` ("Test songs").
+- Run the unit tests after any change, and the render check after any change to the plugin or to analysis code. It must print `RESULT: PASS`. The expected figures and what they mean are in `.dev/docs/dev-environment.md` ("Test songs").
 - Never pass `--save-baseline` to make a failing check pass. Explain what moved and why, and let the user decide.
+- `local/test-audio/` is backed up only as a zip on the user's cloud drive (`scripts/backup_test_audio.py`). After saving a baseline or changing a test project, remind the user to run `backup_test_audio.py create` (with `SANE_REAPER` set, so REAPER's settings go in too) and upload the new zip. The same applies after changing REAPER's settings.
 - You can't see the editor. For UI changes, say what the user should look at in REAPER instead of claiming it works.
 - Captures (`dsp/analysis/Capture`) live in memory only, so agents can't inspect a user's capture. Capture logic is covered by `tests/test_Capture.cpp`. The render check and `sane_analyze` are the deterministic offline equivalent.
 

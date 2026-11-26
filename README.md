@@ -29,9 +29,10 @@ source/
   ui/                 editor controls: spectrum overlay, delta history, colour maps
 tests/                Catch2 tests; test signals are generated in code
 tools/                sane_analyze: offline null/passthrough checks on rendered WAVs
-scripts/              render_check.py: headless REAPER render checks
+scripts/              render_check.py: headless REAPER render checks; backup_test_audio.py: zip/restore the test songs
 external/iPlug2/      iPlug2 framework (git submodule, pinned)
-docs/                 metrics.md, dev-environment.md
+docs/                 user-facing reference: metrics.md (what each view and figure means)
+.dev/docs/            developer docs: dev-env-restore.md (rebuild runbook), dev-environment.md, index
 local/                git-ignored: test songs (local/test-audio/<song>/) and personal sessions
 ```
 
@@ -60,10 +61,10 @@ cd external/iPlug2/Dependencies/IPlug && ./download-vst3-sdk.sh v3.8.1_build_84 
 ```
 ```bat
 cmake --preset vs
-cmake --build --preset vs-debug --target SANE-vst3
+cmake --build --preset vs-release --target SANE-vst3
 ```
 
-Plugin development happens in an isolated Hyper-V VM. See [docs/dev-environment.md](docs/dev-environment.md) for the setup, the build/debug workflow and DAW testing.
+Plugin development happens in an isolated Hyper-V VM. See [.dev/docs/dev-environment.md](.dev/docs/dev-environment.md) for the setup, the build/debug workflow and DAW testing, and [.dev/docs/dev-env-restore.md](.dev/docs/dev-env-restore.md) to rebuild the environment from scratch.
 
 ## Licence
 

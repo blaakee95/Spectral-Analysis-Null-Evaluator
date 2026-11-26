@@ -2,7 +2,7 @@
 """Headless render checks for SANE against a REAPER test project.
 
 The project must have one track with SANE on it (the stem bus) and a receive on that track
-from the reference track (SANE's sidechain). See docs/dev-environment.md.
+from the reference track (SANE's sidechain). See .dev/docs/dev-environment.md.
 
 Renders three variants of the project's master mix with REAPER's command line:
   sane.wav       the stem bus through SANE
@@ -217,7 +217,7 @@ def find_analyzer(explicit):
         p = REPO / rel
         if p.exists():
             return p
-    fail_setup("sane_analyze not found; build it (cmake --build --preset vs-debug --target sane_analyze) or pass --analyze")
+    fail_setup("sane_analyze not found; build it (cmake --build --preset vs-release --target sane_analyze) or pass --analyze")
 
 
 def run_tool(tool, *args):

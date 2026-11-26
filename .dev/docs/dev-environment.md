@@ -1,5 +1,7 @@
 # Development environment
 
+> **Rebuilding from scratch?** Follow [dev-env-restore.md](dev-env-restore.md), the ordered procedure. This guide is the reference behind its steps. All developer docs: [index](README.md).
+
 SANE is developed in two places:
 
 | Where | What happens there |
@@ -36,11 +38,16 @@ Requires Windows 10/11 **Pro, Enterprise or Education** on the host (Hyper-V isn
 4. **Install Windows**, using a **local account** in the VM, not your personal Microsoft account.
 5. **Enhanced Session** (*View → Enhanced Session*) gives clipboard sharing and audio playback through the host. Audio latency is high; fine for correctness checks, not for critical listening.
 6. **Install the toolchain** inside the VM:
-   - Visual Studio 2022 Community with the **Desktop development with C++** workload (includes CMake). Free for individuals and open-source projects.
+   - Visual Studio 2022 with the C++ workload: either the **Build Tools** (what this VM uses) or *Community* with **Desktop development with C++**. Free for individuals and open-source projects.
+   - CMake 3.25 or newer (standalone, or the one bundled with Visual Studio). `CMakePresets.json` uses preset version 6, which needs 3.25.
    - Git for Windows (includes Git Bash, needed for iPlug2's download scripts).
-   - Optional: `winget install Ninja-build.Ninja`.
+   - Python 3.12 or newer, for `scripts/` (render checks, backups).
+   - GitHub CLI (`gh`), to sign in to the private repo and download Mesa.
+   - Optional: Ninja.
+
+   The runbook has the `winget` commands for all of these.
 7. **Take a checkpoint** named e.g. `toolchain-clean`.
-8. **Install REAPER as a portable install** (installer → *Portable install* → e.g. `C:\dev\reaper`). In *Preferences → Plug-ins → VST*, add the build output folder (see below) as a VST3 path. Take another checkpoint.
+8. **Install REAPER as a portable install** (installer → *Portable install* → e.g. `C:\dev\reaper`). In *Preferences → Plug-ins → VST*, make sure `%LOCALAPPDATA%\Programs\Common\VST3` is a VST3 path, because that's where the build deploys SANE. REAPER's default list includes it. Take another checkpoint.
 
 ## Getting the code into the VM
 
@@ -57,7 +64,7 @@ cd C:\dev\SANE
 git submodule update --init
 ```
 
-The paths in this guide assume `C:\dev\SANE`. If you cloned somewhere else, change them to match.
+The examples in this guide use `C:\dev\SANE` and `C:\dev\reaper`. This VM actually uses `C:\.DEV\repos\Spectral-Analysis-Null-Effector` and `C:\.DEV\REAPER` (see the runbook). Use whichever paths you chose.
 
 The repo is private, so the VM needs GitHub credentials. Give it a **fine-grained personal access token scoped to this one repository** (Contents: read/write), not your main login. If the VM is ever compromised, only this repo is exposed, and you can revoke the token on its own.
 
@@ -72,12 +79,12 @@ cd /c/dev/SANE/external/iPlug2/Dependencies/IPlug
 ```bat
 cd C:\dev\SANE
 cmake --preset vs
-cmake --build --preset vs-debug --target SANE-vst3 sane_tests
-cmake --build --preset vs-release --target sane_analyze
+cmake --build --preset vs-release --target SANE-vst3 sane_analyze
+cmake --build --preset vs-debug --target sane_tests
 ctest --preset vs-debug
 ```
 
-Build `sane_tests` along with the plugin (without it, `ctest` reports "No tests were found"), and a Release `sane_analyze` for the render checks below. These commands work from any shell (Git Bash, PowerShell or cmd). You don't need a Developer Command Prompt, because the Visual Studio generator finds MSVC by itself.
+Build the plugin and `sane_analyze` in **Release**: Release is the plugin REAPER should load (Debug makes captures slow), and the render checks below use `sane_analyze`. Build `sane_tests` before running `ctest`, or it reports "No tests were found". Debug and Release plugin builds deploy to the same place, so building a Debug `SANE-vst3` for breakpoints replaces the Release one; rebuild Release afterwards. These commands work from any shell (Git Bash, PowerShell or cmd). You don't need a Developer Command Prompt, because the Visual Studio generator finds MSVC by itself.
 
 Output: `build\vs\out\SANE.vst3`. iPlug2 also deploys a copy to `%LOCALAPPDATA%\Programs\Common\VST3` (per-user, no admin rights needed). To debug, open `build\vs\SANE.sln` in Visual Studio, set REAPER as the debug host (`-DIPLUG2_DEBUG_HOST=C:/dev/reaper/reaper.exe` at configure time), and press F5.
 
@@ -129,6 +136,34 @@ local/test-audio/<song-name>/
 
 A song's stems and reference should share a sample rate and length and start at the same sample. Any offset between them shows up as a residual (mostly at high frequencies) that looks like a separation error.
 
+### Backing up and restoring the test songs
+
+`local/test-audio/` is git-ignored, so a VM rebuilt from a fresh image starts without it. Keep a backup zip on a private cloud drive (OneDrive, Google Drive or similar), in a folder named "SANE test audio". The zip also carries REAPER's settings, so a rebuilt REAPER comes back configured.
+
+**Back up** after saving a baseline (`--save-baseline`), editing a test project, adding a song or changing REAPER's settings. Set `SANE_REAPER` so REAPER's settings are included:
+
+```bat
+python scripts\backup_test_audio.py create
+```
+
+This writes `local\sane-test-audio-<date>.zip` (about 160 MB for the two songs), containing:
+- every song's project, `baseline.json`, `reference/` and `stems/`;
+- REAPER's settings: the `.ini` files in the REAPER folder, such as plugin paths, audio device and preferences.
+
+It leaves out `renders/` (regenerated by `render_check.py`), REAPER's `peaks/` and `Backups/`, and **REAPER's license file** (`reaper-reginfo2.ini`). Upload it to the cloud folder; keep the latest, or a few if you want history.
+
+**Restore** is step 9 of the [runbook](dev-env-restore.md). In short, with REAPER closed:
+
+```bat
+python scripts\backup_test_audio.py restore path\to\sane-test-audio-<date>.zip
+python scripts\render_check.py "local\test-audio\love-come-down\Love Come Down.rpp"
+python scripts\render_check.py "local\test-audio\hangar-18\Hangar 18.rpp"
+```
+
+`restore` checks the zip's checksums before unpacking, so a damaged download is refused with the bad file named. It won't overwrite songs that already exist unless you pass `--force`. It copies the settings into the folder of `SANE_REAPER` (or `--reaper-dir`), keeping each replaced file as `<name>.before-restore`. It refuses while REAPER is running, because REAPER rewrites its settings when it exits. `--skip-reaper` restores only the songs. Both render checks should print `RESULT: PASS`.
+
+The test songs are commercial music, so they never go in the git repo. That includes Git LFS: the repo is meant to become public, and files in its history can't be removed without rewriting it.
+
 ### Test songs
 
 Both songs have a project in `local/test-audio/<song>/` and a baseline, and both are checked with `render_check.py`:
@@ -179,8 +214,7 @@ If a change moves any of these, find out why before accepting a new baseline.
 `scripts/render_check.py` renders a test project headlessly with REAPER's command line and checks the result. It needs only the Python standard library.
 
 ```bat
-cmake --build --preset vs-debug --target SANE-vst3
-cmake --build --preset vs-release --target sane_analyze
+cmake --build --preset vs-release --target SANE-vst3 sane_analyze
 set SANE_REAPER=C:\dev\reaper\reaper.exe
 python scripts\render_check.py "local\test-audio\love-come-down\Love Come Down.rpp"
 ```
