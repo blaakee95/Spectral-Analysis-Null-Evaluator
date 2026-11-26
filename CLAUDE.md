@@ -34,6 +34,7 @@ SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/te
 ```
 
 - Run the unit tests after any change, and the render check after any change to the plugin or to analysis code. It must print `RESULT: PASS`. The expected figures and what they mean are in `.dev/docs/dev-environment.md` ("Test songs").
+- After changes to the plugin class (`source/SANE.*`), its parameters, buses, state or editor lifetime, also run `python scripts/plugin_check.py` (pluginval at strictness 10 plus Steinberg's VST3 validator; no REAPER needed). It must print `RESULT: PASS`. See `.dev/docs/dev-environment.md`.
 - Never pass `--save-baseline` to make a failing check pass. Explain what moved and why, and let the user decide.
 - `local/test-audio/` is backed up only as a zip on the user's cloud drive (`scripts/backup_test_audio.py`). After saving a baseline or changing a test project, remind the user to run `backup_test_audio.py create` (with `SANE_REAPER` set, so REAPER's settings go in too) and upload the new zip. The same applies after changing REAPER's settings.
 - You can't see the editor. For UI changes, say what the user should look at in REAPER instead of claiming it works.

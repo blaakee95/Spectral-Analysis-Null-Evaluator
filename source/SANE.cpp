@@ -10,6 +10,7 @@
 #include "ui/GLSupport.h"
 #include "ui/PhaseControl.h"
 #include "ui/SpectrumControls.h"
+#include "ui/SummaryControl.h"
 #include "ui/TransientControls.h"
 #endif
 
@@ -46,9 +47,10 @@ SANE::SANE(const InstanceInfo& info)
     const IRECT bounds = pGraphics->GetBounds().GetPadded(-12.f);
     const IRECT header = bounds.GetFromTop(36.f);
     const IRECT body = bounds.GetReducedFromTop(44.f);
+    const IRECT summary = body.GetFromTop(20.f).GetReducedFromLeft(34.f);
     const IRECT captureBar = body.GetFromBottom(40.f);
     const IRECT history = body.GetReducedFromBottom(48.f).GetFromBottom(130.f);
-    const IRECT overlay = body.GetReducedFromBottom(48.f + 140.f);
+    const IRECT overlay = body.GetReducedFromBottom(48.f + 140.f).GetReducedFromTop(28.f);
 
     pGraphics->AttachControl(new ITextControl(header.GetFromLeft(70.f), "SANE",
                                               IText(22.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near)));
@@ -68,6 +70,7 @@ SANE::SANE(const InstanceInfo& info)
                              kCtrlTagDeltaModeSwitch);
 
     // The views share the main area and the strip below it; UpdateViewVisibility shows one set.
+    pGraphics->AttachControl(new SummaryControl(summary), kCtrlTagSummary);
     pGraphics->AttachControl(new SpectrumOverlayControl(overlay, kParamDeltaMode), kCtrlTagOverlay);
     pGraphics->AttachControl(new PhaseControl(overlay), kCtrlTagPhase);
     pGraphics->AttachControl(new TransientControl(overlay, [this](int d) { ZoomCapture(d); }, [this](long long s) { SeekCapture(s); }),
@@ -207,6 +210,8 @@ void SANE::OnIdle()
       mCaptureRing.prepare(sampleRate);
       DiscardSnapshot();
     }
+    if (sampleRate != mSummary.sampleRate())
+      mSummary.prepare(sampleRate);
   }
 
   PollPendingCapture();
@@ -217,6 +222,10 @@ void SANE::OnIdle()
     info.songSamplePos = pk.songSamplePos;
     info.refPresent = pk.refPresent;
     mCaptureRing.push(pk.stems, pk.ref, info);
+    // Without a sidechain the reference reads as silence: keep that out of the summary.
+    if (pk.refPresent)
+      mSummary.push(pk.stems, pk.ref, AnalysisPacket::kSize);
+    mLastRefPresent = pk.refPresent;
   };
 
 #if IPLUG_EDITOR
@@ -280,6 +289,8 @@ void SANE::OnIdle()
   // The overlay and phase view only show the present moment.
   if (haveFrame)
   {
+    mLastLagSamples = latest.lagSamples;
+    mLastCorrelation = latest.correlation;
     SendControlMsgFromDelegate(kCtrlTagOverlay, sane::ui::kMsgTagDisplayFrame, sizeof(latest), &latest);
     SendControlMsgFromDelegate(kCtrlTagPhase, sane::ui::kMsgTagDisplayFrame, sizeof(latest), &latest);
   }
@@ -306,10 +317,27 @@ void SANE::OnIdle()
   }
   else if (!ShowingSnapshot())
   {
-    // Keep the capture bar's buffered-seconds readout current (about 4 times a second).
+    // Keep the capture bar's buffered-seconds readout and the summary current (about 4 times a second).
     if (++mLiveBarTicks % 12 == 0)
+    {
       UpdateCaptureViews();
+      SendSummary();
+    }
   }
+#endif
+}
+
+void SANE::SendSummary()
+{
+#if IPLUG_EDITOR
+  sane::ui::SummaryMsg msg;
+  msg.summary = mSummary.summary();
+  msg.windowSeconds = sane::analysis::NullSummaryWindow::kWindowSeconds;
+  msg.lagSamples = mLastLagSamples;
+  msg.correlation = mLastCorrelation;
+  msg.sampleRate = static_cast<float>(mSummary.sampleRate());
+  msg.refPresent = mLastRefPresent;
+  SendControlMsgFromDelegate(kCtrlTagSummary, sane::ui::kMsgTagSummary, sizeof(msg), &msg);
 #endif
 }
 
@@ -439,7 +467,7 @@ void SANE::UpdateCaptureViews()
   state.selectedOnset = mSelectedOnset;
   const sane::ui::CaptureViewState* view = ShowingSnapshot() ? &state : nullptr;
 
-  for (int tag : {kCtrlTagOverlay, kCtrlTagPhase, kCtrlTagTransient, kCtrlTagHistory, kCtrlTagTransientHistory})
+  for (int tag : {kCtrlTagOverlay, kCtrlTagPhase, kCtrlTagTransient, kCtrlTagHistory, kCtrlTagTransientHistory, kCtrlTagSummary})
     if (auto* v = dynamic_cast<sane::ui::ICaptureView*>(pGraphics->GetControlWithTag(tag)))
       v->SetCaptureView(view);
 

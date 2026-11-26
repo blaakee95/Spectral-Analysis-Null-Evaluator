@@ -2,7 +2,7 @@
 
 An open-source (MIT) VST3 plugin for checking, and eventually correcting, stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they?
 
-Status: early development. The plugin passes audio through unchanged (behind an output safety guard) and compares the stems against the reference in three views: **Spectrum** (red where the stems are louder, blue where they're quieter, with a switch to the null residual), **Phase** (phase and coherence by frequency, plus offset and polarity) and **Transients** (attack envelopes and per-onset attack differences), each with a history strip. **Capture** freezes the last 30 s into a snapshot you can scrub through, step hit by hit and zoom into; a Live/Snapshot switch moves between it and the live views. See `docs/metrics.md`. The broadband null-residual measurement exists in `source/dsp` with unit tests but isn't shown in the plugin yet.
+Status: early development. The plugin passes audio through unchanged (behind an output safety guard) and compares the stems against the reference in three views: **Spectrum** (red where the stems are louder, blue where they're quieter, with a switch to the null residual), **Phase** (phase and coherence by frequency, plus offset and polarity) and **Transients** (attack envelopes and per-onset attack differences), each with a history strip. **Capture** freezes the last 30 s into a snapshot you can scrub through, step hit by hit and zoom into; a Live/Snapshot switch moves between it and the live views. A summary line above the views gives the broadband figures: level offset, null with and without that offset, timing offset and polarity. See `docs/metrics.md`.
 
 Built with [iPlug2](https://github.com/iPlug2/iPlug2) and the Steinberg VST3 SDK. Both are permissively licensed, so SANE can stay MIT. See `THIRD_PARTY_NOTICES.md`.
 
@@ -29,7 +29,8 @@ source/
   ui/                 editor controls: spectrum overlay, delta history, colour maps
 tests/                Catch2 tests; test signals are generated in code
 tools/                sane_analyze: offline null/passthrough checks on rendered WAVs
-scripts/              render_check.py: headless REAPER render checks; backup_test_audio.py: zip/restore the test songs
+scripts/              render_check.py: headless REAPER render checks; plugin_check.py: pluginval + VST3 validator;
+                      backup_test_audio.py: zip/restore the test songs
 external/iPlug2/      iPlug2 framework (git submodule, pinned)
 docs/                 user-facing reference: metrics.md (what each view and figure means)
 .dev/docs/            developer docs: dev-env-restore.md (rebuild runbook), dev-environment.md, index

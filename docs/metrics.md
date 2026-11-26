@@ -11,6 +11,21 @@ Subtracts the reference (sidechain) from the stem sum (main input), sample by sa
 
 Lower is better: -inf is a perfect null. Results are clamped to -200 dB. A missing stem shows up at roughly that stem's level, a 1% gain error at about -40 dB, and a timing offset of even one sample can ruin the null on bright material.
 
+### Summary readout (`dsp/analysis/NullSummary`)
+One line above every view with the broadband figures, so a problem that affects the whole mix reads at a glance. Over the stems `s` and reference `r` (mid), it keeps four sums: Σs², Σr², Σs·r and Σ(s − r)².
+
+    level offset        = 20 · log10( Σs·r / Σr² )                   best-fit gain of the stems, dB
+    null                = 10 · log10( Σ(s − r)² / Σr² )              as the null residual above
+    null without offset = 10 · log10( Σs² · Σr² / (Σs·r)² − 1 )      the null after dividing the stems by that gain
+
+- **Level offset** is the gain that, applied to the reference, best matches the stems (least squares). Uncorrelated error doesn't move it, so it measures only a real level difference. Red when it's +0.5 dB or more, blue at −0.5 dB or less.
+- **Null without offset** is what's left once the level offset is removed: separation residual, timing and phase errors. When the plain null is much worse than this, the level offset dominates it. Love Come Down's stems sum +2.5 dB hot: null −9.5 dB, null without offset −29 dB.
+- **Timing** and **polarity** are the broadband offset and polarity from the Phase tab (the latest spectrum frame, or the frame at the cursor in a snapshot). Red when the offset isn't 0 or the polarity is inverted. The level and null figures are taken at zero offset, so with a timing offset they include its damage.
+- **Span:** live, the last 10 s of signal, in 0.1 s blocks. Blocks where both signals are below −90 dBFS are skipped, so the figures hold through silence and a stopped transport. While the window fills it says how much it covers ("Last 3.2 s"). In a snapshot, the whole capture.
+- **Gates:** no figures (`--`) while the reference RMS over the span is below −60 dBFS, or without a sidechain. Audio received without a sidechain is left out. With inverted polarity (Σs·r ≤ 0) there's no meaningful gain, so only the null is shown (a pure flip reads +6 dB).
+
+`sane_analyze` reports the same figures over the whole file as "Best-fit gain" and "Null after gain" (computed by the same code), so the readout and `render_check.py` agree.
+
 ### Spectral delta (`dsp/analysis/SpectrumAnalyzer`)
 Shows *where in frequency* the stem sum and the reference differ. Both inputs are downmixed to mid, `(L + R) / 2`, on the audio thread and analysed on the main thread, so the audio path is unaffected.
 

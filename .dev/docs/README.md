@@ -9,6 +9,8 @@ Docs for working on SANE. User-facing reference material (what the plugin's view
 | [`CLAUDE.md`](../../CLAUDE.md) | Working rules for coding agents: build and test commands, what to verify after changes, gotchas, conventions | Every session (agents read it automatically) |
 | [`docs/metrics.md`](../../docs/metrics.md) | What each analysis computes: formulas, constants, sign conventions | Changing or interpreting analysis code; keep it in step with `source/dsp/` |
 | [`scripts/render_check.py`](../../scripts/render_check.py) | Headless render checks against a test project; usage in its docstring | Verifying a plugin or analysis change |
+| [`scripts/plugin_check.py`](../../scripts/plugin_check.py) | Host-independent stress tests: pluginval and Steinberg's VST3 validator | After changing the plugin class, parameters, buses, state or editor lifetime |
+| [release-checklist.md](release-checklist.md) | What must be settled before the first public build, and why some of it can never change afterwards | Before any build leaves the VM |
 | [`scripts/backup_test_audio.py`](../../scripts/backup_test_audio.py) | Backs up and restores the test songs and REAPER's settings; usage in its docstring | After changing baselines or test projects, or restoring |
 
 Where things live:

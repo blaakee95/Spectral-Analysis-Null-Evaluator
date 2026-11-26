@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/analysis/NullSummary.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
 
@@ -74,6 +75,9 @@ public:
     const std::vector<EnvelopeBlock>& blocks() const noexcept { return blockList; }
     const std::vector<OnsetEvent>& onsets() const noexcept { return onsetList; }
 
+    /** Broadband null summary over the whole snapshot (packets without a reference and silence skipped). */
+    const NullSummary& nullSummary() const noexcept { return summary; }
+
     std::size_t hopSize() const noexcept { return hop; }
     std::size_t blockSize() const noexcept { return blockLen; }
 
@@ -103,6 +107,7 @@ private:
     std::vector<DisplayFrame> frameList;
     std::vector<EnvelopeBlock> blockList;
     std::vector<OnsetEvent> onsetList;
+    NullSummary summary;
     std::size_t hop = 0, fftLen = 0, blockLen = 1;
 };
 } // namespace sane::analysis

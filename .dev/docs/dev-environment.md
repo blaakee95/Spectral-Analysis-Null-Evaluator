@@ -244,6 +244,22 @@ build\vs\Release\sane_analyze.exe identical a.wav b.wav
 build\vs\Release\sane_analyze.exe null stems.wav reference.wav [--json]
 ```
 
+### Host-independent checks: pluginval and the VST3 validator
+
+The render checks only exercise REAPER. `scripts/plugin_check.py` stress-tests the built `SANE.vst3` the way other hosts use it, without any DAW:
+
+```bat
+cmake --build --preset vs-release --target SANE-vst3
+python scripts\plugin_check.py
+```
+
+- **Steinberg's VST3 validator:** the SDK's conformance suite (47 tests: bus arrangements, parameters, state, processing at 22.05 to 384 kHz).
+- **pluginval** (Tracktion), strictness 10 by default: cold and warm opens, the editor (also while processing), audio at 22.05 to 192 kHz with block sizes 1, 17, 64, 333, 512, 1024 and 4096, state save and restore, automation, enabling and disabling the sidechain bus, and parameter fuzzing. It runs the VST3 validator again as one of its tests.
+
+The first run fetches both tools into `local/tools/` (git-ignored): pluginval's pinned release zip, checked against its SHA-256, and the validator, built from the full VST3 SDK at the version iPlug2 uses (a few minutes; the SDK iPlug2 downloads leaves out the validator's sources). Logs go to `local/plugin-check/`. It prints `RESULT: PASS` or `FAIL`, with the same exit codes as the render check. `--strictness 5` is quicker, and `--skip-gui` avoids opening the editor. A run takes about 30 s.
+
+Run it after changes to the plugin class (`source/SANE.*`), its parameters, buses or state, or the editor's lifetime. It doesn't need REAPER closed, but it does need a built plugin, so close REAPER for the build.
+
 ### Captures: Live and Snapshot
 
 The live views move too fast to read individual hits. SANE always keeps the last 30 s of both signals in memory, even while its window is closed, and can freeze it into a **snapshot** you can step through. The bar at the bottom has a **Live | Snapshot** switch and a **Capture** button.

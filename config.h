@@ -1,7 +1,8 @@
 // iPlug2 plugin configuration for SANE.
 // PLUG_UNIQUE_ID and PLUG_MFR_ID are PLACEHOLDERS: choose final 4-character codes
 // before the first public release and never change them afterwards (hosts use them
-// to identify the plugin in saved projects).
+// to identify the plugin in saved projects; the VST3 class ID is built from them).
+// RELEASE BLOCKER: see .dev/docs/release-checklist.md.
 
 #define PLUG_NAME "SANE"
 #define PLUG_MFR "SANE contributors"

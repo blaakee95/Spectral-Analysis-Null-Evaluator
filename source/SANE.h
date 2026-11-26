@@ -5,6 +5,7 @@
 #if IPLUG_DSP
 #include "IPlugQueue.h"
 #include "dsp/analysis/Capture.h"
+#include "dsp/analysis/NullSummary.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
 
@@ -47,6 +48,7 @@ enum ECtrlTags
   kCtrlTagTransientHistory,
   kCtrlTagDeltaModeSwitch,
   kCtrlTagCaptureBar,
+  kCtrlTagSummary,
   kNumCtrlTags
 };
 
@@ -120,6 +122,14 @@ private:
   sane::analysis::SpectrumAnalyzer mAnalyzer;
   sane::analysis::TransientAnalyzer mTransients;
   int mAnalyzerGeneration = -1;
+
+  // Summary readout (main thread only). Like the capture ring, it keeps running with the editor closed.
+  sane::analysis::NullSummaryWindow mSummary;
+  int mLastLagSamples = 0;       // from the latest spectrum frame
+  float mLastCorrelation = 0.f;
+  bool mLastRefPresent = true;   // from the latest packet
+  /** Sends the live summary to the readout. */
+  void SendSummary();
 
   // Capture (main thread only). The ring always records, even with the editor closed.
   sane::analysis::CaptureRing mCaptureRing;

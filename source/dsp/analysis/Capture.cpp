@@ -80,6 +80,13 @@ CaptureAnalysis::CaptureAnalysis (CaptureSnapshot snapshot)
         pushed += kCapturePacketSize;
     }
 
+    NullSummaryWindow window;
+    window.prepare (snap.sampleRate, static_cast<double> (n) / snap.sampleRate);
+    for (std::size_t p = 0; p < snap.packets.size(); ++p)
+        if (snap.packets[p].refPresent)
+            window.push (snap.stems.data() + p * kCapturePacketSize, snap.ref.data() + p * kCapturePacketSize, kCapturePacketSize);
+    summary = window.summary();
+
     TransientAnalyzer transients;
     transients.prepare (snap.sampleRate);
     blockLen = transients.blockSize();

@@ -1,5 +1,6 @@
 #include "NullReport.h"
 
+#include "dsp/analysis/NullSummary.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
 
@@ -105,19 +106,13 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
     estimateLag (s, r, options.maxLagSamples, report.lagSamples, report.lagCorrelation);
     report.polarityInverted = report.lagCorrelation < 0.0;
 
-    double sr = 0.0, rr = 0.0;
-    for (std::size_t i = 0; i < n; ++i)
+    // Best-fit gain and the null without it: the same figures as the plugin's summary readout.
     {
-        sr += static_cast<double> (s[i]) * r[i];
-        rr += static_cast<double> (r[i]) * r[i];
-    }
-    report.gainDb = (sr > 0.0 && rr > 0.0) ? 20.0 * std::log10 (sr / rr) : 0.0;
-    {
-        const double g = (sr > 0.0 && rr > 0.0) ? sr / rr : 1.0;
-        std::vector<float> corrected (n);
-        for (std::size_t i = 0; i < n; ++i)
-            corrected[i] = static_cast<float> (s[i] / g);
-        report.gainCorrectedNullDb = analysis::computeNullResidual (corrected, r).residualDb;
+        analysis::NullSums sums;
+        sums.add (s.data(), r.data(), n);
+        const auto summary = analysis::summariseNull (sums, stems.sampleRate);
+        report.gainDb = summary.offsetValid ? summary.levelOffsetDb : 0.0;
+        report.gainCorrectedNullDb = summary.offsetValid ? summary.offsetRemovedNullDb : summary.nullDb;
     }
 
     // Broadband null, per channel and mid.

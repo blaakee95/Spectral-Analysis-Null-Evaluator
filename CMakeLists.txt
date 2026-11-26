@@ -43,6 +43,7 @@ add_library(sane_dsp STATIC
     source/dsp/analysis/Capture.cpp
     source/dsp/analysis/Fft.cpp
     source/dsp/analysis/NullResidual.cpp
+    source/dsp/analysis/NullSummary.cpp
     source/dsp/analysis/SpectrumAnalyzer.cpp
     source/dsp/analysis/TransientAnalyzer.cpp
 )
@@ -78,6 +79,7 @@ if(SANE_BUILD_PLUGIN)
             source/ui/GLSupport.h
             source/ui/PhaseControl.h
             source/ui/SpectrumControls.h
+            source/ui/SummaryControl.h
             source/ui/TransientControls.h
             resources/resource.h
         RESOURCES
