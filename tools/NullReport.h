@@ -18,6 +18,23 @@ struct BandDelta
     double residualDepthDb = 0.0; ///< null residual relative to the reference (lower is better)
 };
 
+/** Long-term phase relationship in one octave band. */
+struct BandPhase
+{
+    double centreHz = 0.0;
+    double phaseDeg = 0.0;  ///< coherence-weighted mean phase of the stems relative to the reference
+    double coherence = 0.0; ///< mean coherence where there was signal (0..1)
+};
+
+/** One onset in the reference and how the stems' attack compares. */
+struct OnsetSummary
+{
+    double timeSeconds = 0.0;
+    double attackDeltaDb = 0.0; ///< after removing the best-fit gain; negative: the stems' attack is softer
+    double preEchoDb = 0.0;     ///< after removing the best-fit gain; positive: the stems have energy just before the onset
+    double refPeakDb = 0.0;
+};
+
 /** One analysis window with a poor null. */
 struct NullWindow
 {
@@ -33,7 +50,8 @@ struct NullReport
     std::size_t stemsFrames = 0, referenceFrames = 0, comparedFrames = 0;
 
     int lagSamples = 0;            ///< positive: the stems are late relative to the reference
-    double lagCorrelation = 0.0;   ///< normalised correlation at that lag (1 = identical shape)
+    double lagCorrelation = 0.0;   ///< signed normalised correlation at that lag (1 = identical, -1 = inverted)
+    bool polarityInverted = false; ///< lagCorrelation < 0
     double gainDb = 0.0;           ///< best-fit gain of the stems relative to the reference
     double gainCorrectedNullDb = 0.0; ///< broadband null (mid) after removing that gain: what's left besides a level offset
 
@@ -41,6 +59,12 @@ struct NullReport
     std::vector<analysis::NullResult> channelNulls;       ///< broadband null, whole file, per channel
     std::vector<BandDelta> bands;                         ///< octave bands, 31.5 Hz .. 16 kHz
     std::vector<NullWindow> worstWindows;                 ///< worst 1-second windows, worst first
+    std::vector<BandPhase> phaseBands;                    ///< octave bands, as `bands`
+
+    std::size_t onsetCount = 0;           ///< onsets detected in the reference (TransientAnalyzer)
+    double medianAttackDeltaDb = 0.0;     ///< median over all onsets
+    double medianPreEchoDb = 0.0;
+    std::vector<OnsetSummary> softestOnsets; ///< the onsets with the softest stems attacks, softest first
 };
 
 struct NullReportOptions
@@ -49,6 +73,7 @@ struct NullReportOptions
     double windowSeconds = 1.0;     ///< length of the windows ranked in worstWindows
     std::size_t numWorstWindows = 5;
     double windowGateDb = -60.0;    ///< windows whose reference is quieter than this are not ranked
+    std::size_t numSoftestOnsets = 5;
 };
 
 /** Compares `stems` against `reference` over their common length. Both must have the same sample

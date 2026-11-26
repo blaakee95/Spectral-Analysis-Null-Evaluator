@@ -31,6 +31,8 @@ import time
 REPO = pathlib.Path(__file__).resolve().parent.parent
 VARIANTS = ("sane", "bypass", "reference")
 BASELINE_TOLERANCE_DB = 0.1
+PHASE_DEG_TOLERANCE = 2.0
+PHASE_COHERENCE_TOLERANCE = 0.02
 
 
 def fail_setup(msg):
@@ -223,12 +225,19 @@ def run_tool(tool, *args):
 
 
 def compare_baseline(report, baseline):
-    """Returns a list of figures that moved by more than the tolerance."""
-    problems = []
+    """Returns (problems, missing): figures that moved by more than their tolerance, and report
+    keys the baseline doesn't have yet (an older baseline; re-save it once the new figures are accepted)."""
+    problems, missing = [], []
 
-    def check(label, got, want):
-        if abs(got - want) > BASELINE_TOLERANCE_DB:
-            problems.append(f"{label}: {got:+.2f} dB, baseline {want:+.2f} dB")
+    def check(label, got, want, tolerance=BASELINE_TOLERANCE_DB, unit="dB"):
+        if abs(got - want) > tolerance:
+            problems.append(f"{label}: {got:+.2f} {unit}, baseline {want:+.2f} {unit}")
+
+    def has(key):
+        if key in baseline:
+            return True
+        missing.append(key)
+        return False
 
     if report["lagSamples"] != baseline["lagSamples"]:
         problems.append(f"alignment: {report['lagSamples']} samples, baseline {baseline['lagSamples']}")
@@ -240,7 +249,23 @@ def compare_baseline(report, baseline):
         hz = want["centreHz"]
         check(f"{hz:g} Hz level delta", got["levelDeltaDb"], want["levelDeltaDb"])
         check(f"{hz:g} Hz null depth", got["residualDepthDb"], want["residualDepthDb"])
-    return problems
+
+    if has("polarityInverted") and report["polarityInverted"] != baseline["polarityInverted"]:
+        problems.append(f"polarity inverted: {report['polarityInverted']}, baseline {baseline['polarityInverted']}")
+    if has("phaseBands"):
+        for got, want in zip(report["phaseBands"], baseline["phaseBands"]):
+            hz = want["centreHz"]
+            check(f"{hz:g} Hz coherence", got["coherence"], want["coherence"], PHASE_COHERENCE_TOLERANCE, "")
+            if want["coherence"] >= 0.5:  # phase means little where coherence is low
+                wrapped = (got["phaseDeg"] - want["phaseDeg"] + 180.0) % 360.0 - 180.0
+                check(f"{hz:g} Hz phase", want["phaseDeg"] + wrapped, want["phaseDeg"], PHASE_DEG_TOLERANCE, "deg")
+    if has("onsetCount") and report["onsetCount"] != baseline["onsetCount"]:
+        problems.append(f"onsets: {report['onsetCount']}, baseline {baseline['onsetCount']}")
+    if has("medianAttackDeltaDb"):
+        check("median attack difference", report["medianAttackDeltaDb"], baseline["medianAttackDeltaDb"])
+    if has("medianPreEchoDb"):
+        check("median pre-echo", report["medianPreEchoDb"], baseline["medianPreEchoDb"])
+    return problems, missing
 
 
 def main():
@@ -294,14 +319,16 @@ def main():
         print(f"\n[3] Baseline saved to {baseline_path}")
     elif baseline_path.exists():
         print("\n[3] Baseline")
-        problems = compare_baseline(report, json.loads(baseline_path.read_text(encoding="utf-8")))
+        problems, missing = compare_baseline(report, json.loads(baseline_path.read_text(encoding="utf-8")))
+        if missing:
+            print("  not in baseline yet (not checked): " + ", ".join(missing))
         if problems:
             ok = False
             print(f"  CHANGED (tolerance {BASELINE_TOLERANCE_DB} dB):")
             for p in problems:
                 print("   - " + p)
         else:
-            print(f"  matches baseline (within {BASELINE_TOLERANCE_DB} dB)")
+            print(f"  matches baseline (within {BASELINE_TOLERANCE_DB} dB, {PHASE_DEG_TOLERANCE} deg, {PHASE_COHERENCE_TOLERANCE} coherence)")
     else:
         print("\n[3] No baseline.json yet: run with --save-baseline once the results look right")
 

@@ -63,6 +63,129 @@ inline const char* freqLabel(double hz, char* buf, std::size_t size)
 }
 
 inline constexpr double kGridFreqs[] = {20., 50., 100., 200., 500., 1000., 2000., 5000., 10000., 20000.};
+
+inline IText labelText(EAlign align, EVAlign valign) { return IText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", align, valign); }
+
+/** Vertical log-frequency grid lines across `plot`, labelled below it (down to `labelBottom`). */
+inline void drawFreqGrid(IGraphics& g, const IRECT& plot, float labelBottom)
+{
+  const IColor gridColor = toIColor(palette::grid);
+  const IText hzText = labelText(EAlign::Center, EVAlign::Top);
+  char buf[16];
+  for (double hz : kGridFreqs)
+  {
+    const float xp = plot.L + plot.W() * logFreqPos(hz);
+    g.DrawLine(gridColor, xp, plot.T, xp, plot.B);
+    g.DrawText(hzText, freqLabel(hz, buf, sizeof(buf)), IRECT(xp - 20.f, plot.B + 3.f, xp + 20.f, labelBottom));
+  }
+}
+
+/** Fills between a stems curve and a reference curve: red where the stems are louder, blue where
+    quieter (per analysis::levelDeltaDb, so gated points draw nothing). Each colour is one path of
+    quads; a segment whose delta changes sign is split at the crossing.
+    x(i): position of point i. stems(i), ref(i): levels in dB. y(dB): vertical position. */
+template <typename X, typename S, typename R, typename Y>
+void fillDeltaBand(IGraphics& g, std::size_t count, X x, S stems, R ref, Y y)
+{
+  for (int pass = 0; pass < 2; pass++)
+  {
+    const bool louder = pass == 0;
+    bool any = false;
+    g.PathClear();
+    for (std::size_t i = 0; i + 1 < count; i++)
+    {
+      const float r0 = ref(i), r1 = ref(i + 1);
+      const float d0 = analysis::levelDeltaDb(stems(i), r0);
+      const float d1 = analysis::levelDeltaDb(stems(i + 1), r1);
+      // Gated points draw no band: use the reference line for the stems there.
+      const float s0 = d0 == 0.f ? r0 : stems(i);
+      const float s1 = d1 == 0.f ? r1 : stems(i + 1);
+      const float x0 = x(i), x1 = x(i + 1);
+
+      const bool in0 = louder ? d0 > 0.f : d0 < 0.f;
+      const bool in1 = louder ? d1 > 0.f : d1 < 0.f;
+      if (!in0 && !in1)
+        continue;
+      any = true;
+
+      if (in0 && in1)
+      {
+        g.PathMoveTo(x0, y(r0));
+        g.PathLineTo(x0, y(s0));
+        g.PathLineTo(x1, y(s1));
+        g.PathLineTo(x1, y(r1));
+        g.PathClose();
+      }
+      else
+      {
+        // Crossing at t along the segment, where the delta passes through zero.
+        const float t = d0 / (d0 - d1);
+        const float xc = x0 + (x1 - x0) * t;
+        const float yc = y(r0 + (r1 - r0) * t);
+        if (in0)
+        {
+          g.PathMoveTo(x0, y(r0));
+          g.PathLineTo(x0, y(s0));
+          g.PathLineTo(xc, yc);
+        }
+        else
+        {
+          g.PathMoveTo(xc, yc);
+          g.PathLineTo(x1, y(s1));
+          g.PathLineTo(x1, y(r1));
+        }
+        g.PathClose();
+      }
+    }
+    if (any)
+      g.PathFill(toIColor(louder ? palette::bandLouder : palette::bandQuieter));
+  }
+}
+
+/** Fills under a curve down to `bottom`. */
+template <typename X, typename V, typename Y>
+void fillUnder(IGraphics& g, std::size_t count, float bottom, X x, V value, Y y, Rgba color)
+{
+  g.PathClear();
+  g.PathMoveTo(x(0), bottom);
+  for (std::size_t i = 0; i < count; i++)
+    g.PathLineTo(x(i), y(value(i)));
+  g.PathLineTo(x(count - 1), bottom);
+  g.PathClose();
+  g.PathFill(toIColor(color));
+}
+
+template <typename X, typename V, typename Y>
+void strokeCurve(IGraphics& g, std::size_t count, X x, V value, Y y, Rgba color, float thickness)
+{
+  g.PathClear();
+  g.PathMoveTo(x(0), y(value(0)));
+  for (std::size_t i = 1; i < count; i++)
+    g.PathLineTo(x(i), y(value(i)));
+  g.PathStroke(toIColor(color), thickness, IStrokeOptions());
+}
+
+/** Why the comparison can't be shown, or nullptr: no sidechain, or a silent reference with live stems. */
+inline const char* referenceNotice(bool refPresent, float refPeakDb, float stemsPeakDb)
+{
+  if (!refPresent)
+    return "No reference connected: route the reference mix to SANE's sidechain input";
+  if (refPeakDb < analysis::kDeltaGateDb && stemsPeakDb >= analysis::kDeltaGateDb)
+    return "Reference input is silent";
+  return nullptr;
+}
+
+inline const char* referenceNotice(const DisplayFrame& f)
+{
+  return referenceNotice(f.refPresent, *std::max_element(f.refDb.begin(), f.refDb.end()),
+                         *std::max_element(f.stemsDb.begin(), f.stemsDb.end()));
+}
+
+inline void drawNotice(IGraphics& g, const IRECT& plot, const char* notice)
+{
+  if (notice)
+    g.DrawText(IText(15.f, toIColor(palette::gridLabel), "Roboto-Regular"), notice, plot.GetFromTop(40.f));
+}
 } // namespace detail
 
 // ---------------------------------------------------------------------------------------------
@@ -104,119 +227,35 @@ public:
     g.PathClipRegion(plot);
 
     // Reference: gray fill down to the bottom of the plot, with a faint outline.
+    const auto stems = [&](std::size_t i) { return f.stemsDb[i]; };
+    const auto ref = [&](std::size_t i) { return f.refDb[i]; };
     if (f.refPresent)
     {
-      FillUnder(g, plot, f.refDb, x, y, palette::referenceFill);
-      StrokeCurve(g, f.refDb, x, y, palette::referenceLine, 1.f);
+      detail::fillUnder(g, kSpectrumPoints, plot.B, x, ref, y, palette::referenceFill);
+      detail::strokeCurve(g, kSpectrumPoints, x, ref, y, palette::referenceLine, 1.f);
     }
 
     if (f.refPresent && residualMode)
-    {
-      FillUnder(g, plot, f.residualDb, x, y, palette::residualFill);
-    }
+      detail::fillUnder(g, kSpectrumPoints, plot.B, x, [&](std::size_t i) { return f.residualDb[i]; }, y, palette::residualFill);
     else if (f.refPresent)
-    {
-      // Level mode: fill between the curves, red where the stems are louder and blue where quieter.
-      // Each colour is one path of quads; a segment that changes sign is split at the crossing.
-      for (int pass = 0; pass < 2; pass++)
-      {
-        const bool louder = pass == 0;
-        bool any = false;
-        g.PathClear();
-        for (std::size_t i = 0; i + 1 < kSpectrumPoints; i++)
-        {
-          const float d0 = analysis::levelDeltaDb(f.stemsDb[i], f.refDb[i]);
-          const float d1 = analysis::levelDeltaDb(f.stemsDb[i + 1], f.refDb[i + 1]);
-          // Gated points draw no band: use the reference line for the stems there.
-          const float s0 = d0 == 0.f ? f.refDb[i] : f.stemsDb[i];
-          const float s1 = d1 == 0.f ? f.refDb[i + 1] : f.stemsDb[i + 1];
-          const float x0 = x(i), x1 = x(i + 1);
-
-          const bool in0 = louder ? d0 > 0.f : d0 < 0.f;
-          const bool in1 = louder ? d1 > 0.f : d1 < 0.f;
-          if (!in0 && !in1)
-            continue;
-          any = true;
-
-          if (in0 && in1)
-          {
-            g.PathMoveTo(x0, y(f.refDb[i]));
-            g.PathLineTo(x0, y(s0));
-            g.PathLineTo(x1, y(s1));
-            g.PathLineTo(x1, y(f.refDb[i + 1]));
-            g.PathClose();
-          }
-          else
-          {
-            // Crossing at t along the segment, where the delta passes through zero.
-            const float t = d0 / (d0 - d1);
-            const float xc = x0 + (x1 - x0) * t;
-            const float yc = y(f.refDb[i] + (f.refDb[i + 1] - f.refDb[i]) * t);
-            if (in0)
-            {
-              g.PathMoveTo(x0, y(f.refDb[i]));
-              g.PathLineTo(x0, y(s0));
-              g.PathLineTo(xc, yc);
-            }
-            else
-            {
-              g.PathMoveTo(xc, yc);
-              g.PathLineTo(x1, y(s1));
-              g.PathLineTo(x1, y(f.refDb[i + 1]));
-            }
-            g.PathClose();
-          }
-        }
-        if (any)
-          g.PathFill(toIColor(louder ? palette::bandLouder : palette::bandQuieter));
-      }
-    }
+      detail::fillDeltaBand(g, kSpectrumPoints, x, stems, ref, y); // red: stems louder, blue: quieter
 
     // Stems: yellow line on top.
-    StrokeCurve(g, f.stemsDb, x, y, palette::stemsLine, 1.5f);
+    detail::strokeCurve(g, kSpectrumPoints, x, stems, y, palette::stemsLine, 1.5f);
 
     g.PathClipRegion();
 
-    DrawNotice(g, plot);
+    detail::drawNotice(g, plot, detail::referenceNotice(f));
   }
 
 private:
-  template <typename X, typename Y>
-  static void FillUnder(IGraphics& g, const IRECT& plot, const std::array<float, detail::kSpectrumPoints>& db, X x, Y y, Rgba color)
-  {
-    g.PathClear();
-    g.PathMoveTo(x(0), plot.B);
-    for (std::size_t i = 0; i < detail::kSpectrumPoints; i++)
-      g.PathLineTo(x(i), y(db[i]));
-    g.PathLineTo(x(detail::kSpectrumPoints - 1), plot.B);
-    g.PathClose();
-    g.PathFill(toIColor(color));
-  }
-
-  template <typename X, typename Y>
-  static void StrokeCurve(IGraphics& g, const std::array<float, detail::kSpectrumPoints>& db, X x, Y y, Rgba color, float thickness)
-  {
-    g.PathClear();
-    g.PathMoveTo(x(0), y(db[0]));
-    for (std::size_t i = 1; i < detail::kSpectrumPoints; i++)
-      g.PathLineTo(x(i), y(db[i]));
-    g.PathStroke(toIColor(color), thickness, IStrokeOptions());
-  }
-
   void DrawGrid(IGraphics& g, const IRECT& plot)
   {
+    detail::drawFreqGrid(g, plot, mRECT.B);
+
     const IColor gridColor = toIColor(palette::grid);
-    const IText hzText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Center, EVAlign::Top);
-    const IText dbText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Far, EVAlign::Middle);
+    const IText dbText = detail::labelText(EAlign::Far, EVAlign::Middle);
     char buf[16];
-
-    for (double hz : detail::kGridFreqs)
-    {
-      const float xp = plot.L + plot.W() * detail::logFreqPos(hz);
-      g.DrawLine(gridColor, xp, plot.T, xp, plot.B);
-      g.DrawText(hzText, detail::freqLabel(hz, buf, sizeof(buf)), IRECT(xp - 20.f, plot.B + 3.f, xp + 20.f, mRECT.B));
-    }
-
     for (float db = 0.f; db >= kBottomDb; db -= 12.f)
     {
       const float yp = plot.T + plot.H() * (kTopDb - db) / (kTopDb - kBottomDb);
@@ -224,25 +263,6 @@ private:
       std::snprintf(buf, sizeof(buf), "%.0f", db);
       g.DrawText(dbText, buf, IRECT(mRECT.L, yp - 7.f, plot.L - 5.f, yp + 7.f));
     }
-  }
-
-  void DrawNotice(IGraphics& g, const IRECT& plot)
-  {
-    const char* notice = nullptr;
-    if (!mFrame.refPresent)
-    {
-      notice = "No reference connected: route the reference mix to SANE's sidechain input";
-    }
-    else
-    {
-      const float refPeak = *std::max_element(mFrame.refDb.begin(), mFrame.refDb.end());
-      const float stemsPeak = *std::max_element(mFrame.stemsDb.begin(), mFrame.stemsDb.end());
-      if (refPeak < analysis::kDeltaGateDb && stemsPeak >= analysis::kDeltaGateDb)
-        notice = "Reference input is silent";
-    }
-
-    if (notice)
-      g.DrawText(IText(15.f, toIColor(palette::gridLabel), "Roboto-Regular"), notice, plot.GetFromTop(40.f));
   }
 
   analysis::DisplayFrame mFrame;
@@ -264,6 +284,8 @@ public:
   , mLevelDelta(kColumns * kRows, 0.f)
   , mResidualRel(kColumns * kRows, analysis::kSpectrumFloorDb)
   , mLevel(kColumns * kRows, -200.f)
+  , mPhaseDev(kColumns * kRows, 0.f)
+  , mCoherence(kColumns * kRows, 0.f)
   , mPixels(kColumns * kRows * 4, 0)
   {
     SetIgnoreMouse(true);
@@ -296,18 +318,31 @@ public:
         mLevelDelta[idx] = analysis::levelDeltaDb(f.stemsDb[p], f.refDb[p]);
         mResidualRel[idx] = analysis::residualRelativeDb(f.residualDb[p], f.stemsDb[p], f.refDb[p]);
         mLevel[idx] = std::max(f.stemsDb[p], f.refDb[p]);
+        mPhaseDev[idx] = analysis::phaseDeviationDeg(f.phaseDeg[p]);
+        mCoherence[idx] = f.coherence[p];
       }
       else
       {
         mLevelDelta[idx] = 0.f;
         mResidualRel[idx] = analysis::kSpectrumFloorDb;
         mLevel[idx] = -200.f;
+        mPhaseDev[idx] = 0.f;
+        mCoherence[idx] = 0.f;
       }
     }
     RecolorColumn(col);
     mWriteCol = (mWriteCol + 1) % kColumns;
     mPixelsDirty = true;
     SetDirty(false);
+  }
+
+  /** Phase mode (the Phase tab) shows phase deviation instead of the level/residual delta. */
+  void SetPhaseMode(bool phase)
+  {
+    if (phase == mPhaseMode)
+      return;
+    mPhaseMode = phase;
+    RecolorAll();
   }
 
   void SetValueFromDelegate(double value, int valIdx = 0) override
@@ -370,13 +405,18 @@ private:
 
   bool ResidualMode() const { return GetValue() > 0.5; }
 
+  enum class Mode { Level, Residual, Phase };
+  Mode CurrentMode() const { return mPhaseMode ? Mode::Phase : ResidualMode() ? Mode::Residual : Mode::Level; }
+
   void RecolorColumn(int col)
   {
-    const bool residual = ResidualMode();
+    const Mode mode = CurrentMode();
     for (int r = 0; r < kRows; r++)
     {
       const std::size_t idx = Index(col, r);
-      const Rgba c = residual ? residualColor(mResidualRel[idx], mLevel[idx]) : deltaColor(mLevelDelta[idx], mLevel[idx]);
+      const Rgba c = mode == Mode::Phase      ? phaseColor(mPhaseDev[idx], mCoherence[idx], mLevel[idx])
+                     : mode == Mode::Residual ? residualColor(mResidualRel[idx], mLevel[idx])
+                                              : deltaColor(mLevelDelta[idx], mLevel[idx]);
       std::uint8_t* px = &mPixels[idx * 4];
       px[0] = c.r;
       px[1] = c.g;
@@ -414,37 +454,33 @@ private:
 
   void DrawLegend(IGraphics& g, const IRECT& area)
   {
-    const bool residual = ResidualMode();
+    const Mode mode = CurrentMode();
     const IRECT bar = area.GetFromLeft(12.f);
     const int steps = 48;
     for (int i = 0; i < steps; i++)
     {
       const float t = 1.f - (static_cast<float>(i) + 0.5f) / static_cast<float>(steps); // 1 at the top
-      const Rgba c = residual ? residualColor(-kResidualRangeDb * (1.f - t), 0.f)
-                              : deltaColor(kDeltaRangeDb * (2.f * t - 1.f), 0.f);
+      const Rgba c = mode == Mode::Phase      ? phaseColor(kPhaseRangeDeg * t, 1.f, 0.f)
+                     : mode == Mode::Residual ? residualColor(-kResidualRangeDb * (1.f - t), 0.f)
+                                              : deltaColor(kDeltaRangeDb * (2.f * t - 1.f), 0.f);
       g.FillRect(toIColor(c), bar.SubRectVertical(steps, i));
     }
 
     const IText text(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near, EVAlign::Middle);
     const IRECT labels = area.GetReducedFromLeft(16.f);
-    if (residual)
-    {
-      g.DrawText(text, "0 dB", labels.GetFromTop(14.f));
-      g.DrawText(text, "null", labels.GetCentredInside(labels.W(), 14.f));
-      g.DrawText(text, "-48", labels.GetFromBottom(14.f));
-    }
-    else
-    {
-      g.DrawText(text, "+12", labels.GetFromTop(14.f));
-      g.DrawText(text, "0", labels.GetCentredInside(labels.W(), 14.f));
-      g.DrawText(text, "-12", labels.GetFromBottom(14.f));
-    }
+    const char* top = mode == Mode::Phase ? "90\xC2\xB0+" : mode == Mode::Residual ? "0 dB" : "+12"; // \xC2\xB0 = UTF-8 degree sign
+    const char* mid = mode == Mode::Phase ? "45\xC2\xB0" : mode == Mode::Residual ? "null" : "0";
+    const char* bottom = mode == Mode::Phase ? "0\xC2\xB0" : mode == Mode::Residual ? "-48" : "-12";
+    g.DrawText(text, top, labels.GetFromTop(14.f));
+    g.DrawText(text, mid, labels.GetCentredInside(labels.W(), 14.f));
+    g.DrawText(text, bottom, labels.GetFromBottom(14.f));
   }
 
   int mWriteCol = 0;
   float mHopSeconds = static_cast<float>(analysis::SpectrumAnalyzer::kReferenceFftSize / analysis::SpectrumAnalyzer::kOverlap /
                                          analysis::SpectrumAnalyzer::kReferenceSampleRate);
-  std::vector<float> mLevelDelta, mResidualRel, mLevel; // per cell, row-major (kRows x kColumns)
+  std::vector<float> mLevelDelta, mResidualRel, mLevel, mPhaseDev, mCoherence; // per cell, row-major (kRows x kColumns)
+  bool mPhaseMode = false;
   std::vector<std::uint8_t> mPixels;                    // RGBA, same layout
   bool mPixelsDirty = true;
 

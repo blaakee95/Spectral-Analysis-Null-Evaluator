@@ -9,7 +9,9 @@ add_executable(sane_tests
     test_Fft.cpp
     test_NullReport.cpp
     test_NullResidual.cpp
+    test_PhaseAnalysis.cpp
     test_SpectrumAnalyzer.cpp
+    test_TransientAnalyzer.cpp
     test_OutputGuard.cpp)
 target_link_libraries(sane_tests PRIVATE sane_dsp sane_tools Catch2::Catch2WithMain)
 

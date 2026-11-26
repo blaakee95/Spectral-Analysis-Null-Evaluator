@@ -1,6 +1,7 @@
 #include "NullReport.h"
 
 #include "dsp/analysis/SpectrumAnalyzer.h"
+#include "dsp/analysis/TransientAnalyzer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -52,14 +53,14 @@ void estimateLag (const std::vector<float>& s, const std::vector<float>& r, int 
     if (energyS <= 0.0 || energyR <= 0.0)
         return;
 
-    double best = -1.0e300;
+    double best = 0.0;
     for (int l = -maxLag; l <= maxLag; ++l)
     {
         double sum = 0.0;
         for (std::size_t st : starts)
             for (std::size_t t = st; t < st + chunk; ++t)
                 sum += static_cast<double> (s[static_cast<std::size_t> (static_cast<std::ptrdiff_t> (t) + l)]) * r[t];
-        if (sum > best)
+        if (std::abs (sum) > std::abs (best))
         {
             best = sum;
             lag = l;
@@ -102,6 +103,7 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
     const auto r = mid (reference, n);
 
     estimateLag (s, r, options.maxLagSamples, report.lagSamples, report.lagCorrelation);
+    report.polarityInverted = report.lagCorrelation < 0.0;
 
     double sr = 0.0, rr = 0.0;
     for (std::size_t i = 0; i < n; ++i)
@@ -134,6 +136,7 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
 
     // Long-term octave-band levels from the same analysis the editor shows.
     std::array<double, analysis::kSpectrumPoints> powS {}, powR {}, powRes {};
+    std::array<double, analysis::kSpectrumPoints> phaseRe {}, phaseIm {}, cohSum {}, cohCount {};
     analysis::SpectrumAnalyzer analyzer;
     analyzer.prepare (stems.sampleRate);
     std::size_t frames = 0;
@@ -143,13 +146,21 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
             powS[i] += std::pow (10.0, f.stemsDb[i] / 10.0);
             powR[i] += std::pow (10.0, f.refDb[i] / 10.0);
             powRes[i] += std::pow (10.0, f.residualDb[i] / 10.0);
+            if (f.coherence[i] > 0.0f) // 0 only where both signals are silent
+            {
+                const double rad = f.phaseDeg[i] / 57.29577951308232;
+                phaseRe[i] += f.coherence[i] * std::cos (rad);
+                phaseIm[i] += f.coherence[i] * std::sin (rad);
+                cohSum[i] += f.coherence[i];
+                cohCount[i] += 1.0;
+            }
         }
         ++frames;
     });
 
     for (double centre = 31.25; centre < 20000.0; centre *= 2.0)
     {
-        double bs = 0.0, br = 0.0, bres = 0.0;
+        double bs = 0.0, br = 0.0, bres = 0.0, pre = 0.0, pim = 0.0, csum = 0.0, ccount = 0.0;
         std::size_t count = 0;
         for (std::size_t i = 0; i < analysis::kSpectrumPoints; ++i)
         {
@@ -159,6 +170,10 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
                 bs += powS[i];
                 br += powR[i];
                 bres += powRes[i];
+                pre += phaseRe[i];
+                pim += phaseIm[i];
+                csum += cohSum[i];
+                ccount += cohCount[i];
                 ++count;
             }
         }
@@ -170,6 +185,41 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
         b.levelDeltaDb = toDb (bs) - toDb (br);
         b.residualDepthDb = toDb (bres) - toDb (br);
         report.bands.push_back (b);
+
+        BandPhase ph;
+        ph.centreHz = centre;
+        ph.phaseDeg = (pre != 0.0 || pim != 0.0) ? std::atan2 (pim, pre) * 57.29577951308232 : 0.0;
+        ph.coherence = ccount > 0.0 ? csum / ccount : 0.0;
+        report.phaseBands.push_back (ph);
+    }
+
+    // Transients: onsets in the reference and how the stems' attacks compare.
+    {
+        analysis::TransientAnalyzer transients;
+        transients.prepare (stems.sampleRate);
+        std::vector<OnsetSummary> onsets;
+        // Measured after removing the best-fit gain, so a broadband level offset doesn't read as
+        // transient damage. A pre-echo of exactly 0 means both signals were silent (gated): keep it 0.
+        transients.push (s.data(), r.data(), n, [] (const analysis::EnvelopeBlock&) {}, [&] (const analysis::OnsetEvent& e) {
+            const double preEcho = e.preEchoDb == 0.0f ? 0.0 : e.preEchoDb - report.gainDb;
+            onsets.push_back ({ e.timeSeconds, e.attackDeltaDb - report.gainDb, preEcho, e.refPeakDb });
+        });
+        report.onsetCount = onsets.size();
+        if (! onsets.empty())
+        {
+            const auto median = [&] (auto member) {
+                std::vector<double> v;
+                for (const auto& o : onsets)
+                    v.push_back (o.*member);
+                std::nth_element (v.begin(), v.begin() + static_cast<std::ptrdiff_t> (v.size() / 2), v.end());
+                return v[v.size() / 2];
+            };
+            report.medianAttackDeltaDb = median (&OnsetSummary::attackDeltaDb);
+            report.medianPreEchoDb = median (&OnsetSummary::preEchoDb);
+            std::sort (onsets.begin(), onsets.end(), [] (const OnsetSummary& a, const OnsetSummary& b) { return a.attackDeltaDb < b.attackDeltaDb; });
+            onsets.resize (std::min (onsets.size(), options.numSoftestOnsets));
+            report.softestOnsets = std::move (onsets);
+        }
     }
 
     // Worst windows by broadband null.
@@ -203,6 +253,8 @@ std::string formatReport (const NullReport& rep)
     std::snprintf (buf, sizeof (buf), "Alignment        %+d samples (correlation %.4f)%s\n", rep.lagSamples, rep.lagCorrelation,
                    rep.lagSamples != 0 ? "  <-- stems and reference are offset" : "");
     o << buf;
+    std::snprintf (buf, sizeof (buf), "Polarity         %s\n", rep.polarityInverted ? "INVERTED  <-- stems are polarity-flipped" : "normal");
+    o << buf;
     std::snprintf (buf, sizeof (buf), "Best-fit gain    %+.3f dB (stems relative to reference)\n", rep.gainDb);
     o << buf;
     std::snprintf (buf, sizeof (buf), "Null after gain  %.2f dB (mid, with the best-fit gain removed)\n\n", rep.gainCorrectedNullDb);
@@ -216,15 +268,31 @@ std::string formatReport (const NullReport& rep)
     }
 
     o << "\nOctave bands (long-term, mid)\n";
-    o << "  centre     ref dBFS   level delta   null depth\n";
-    for (const auto& b : rep.bands)
+    o << "  centre     ref dBFS   level delta   null depth     phase   coherence\n";
+    for (std::size_t i = 0; i < rep.bands.size(); ++i)
     {
+        const auto& b = rep.bands[i];
+        const BandPhase ph = i < rep.phaseBands.size() ? rep.phaseBands[i] : BandPhase {};
+        char centre[16];
         if (b.centreHz >= 1000.0)
-            std::snprintf (buf, sizeof (buf), "  %5.1fk   %9.1f   %+9.2f dB   %8.1f dB\n", b.centreHz / 1000.0, b.referenceDb, b.levelDeltaDb,
-                           b.residualDepthDb);
+            std::snprintf (centre, sizeof (centre), "%5.1fk", b.centreHz / 1000.0);
         else
-            std::snprintf (buf, sizeof (buf), "  %5.0f    %9.1f   %+9.2f dB   %8.1f dB\n", b.centreHz, b.referenceDb, b.levelDeltaDb,
-                           b.residualDepthDb);
+            std::snprintf (centre, sizeof (centre), "%5.0f ", b.centreHz);
+        std::snprintf (buf, sizeof (buf), "  %s   %9.1f   %+9.2f dB   %8.1f dB   %+6.1f deg   %6.3f\n", centre, b.referenceDb, b.levelDeltaDb,
+                       b.residualDepthDb, ph.phaseDeg, ph.coherence);
+        o << buf;
+    }
+
+    o << "\nTransients (onsets in the reference; differences after removing the best-fit gain)\n";
+    std::snprintf (buf, sizeof (buf), "  %zu onsets, median attack difference %+.2f dB, median pre-echo %+.2f dB\n", rep.onsetCount,
+                   rep.medianAttackDeltaDb, rep.medianPreEchoDb);
+    o << buf;
+    if (! rep.softestOnsets.empty())
+        o << "  Softest stems attacks:\n";
+    for (const auto& on : rep.softestOnsets)
+    {
+        std::snprintf (buf, sizeof (buf), "    %-8s  attack %+6.2f dB   pre-echo %+6.2f dB   ref peak %6.1f dBFS\n", timestamp (on.timeSeconds).c_str(),
+                       on.attackDeltaDb, on.preEchoDb, on.refPeakDb);
         o << buf;
     }
 
@@ -247,7 +315,8 @@ std::string formatReportJson (const NullReport& rep)
     o << "  \"sampleRate\": " << rep.sampleRate << ",\n";
     o << "  \"stemsFrames\": " << rep.stemsFrames << ", \"referenceFrames\": " << rep.referenceFrames
       << ", \"comparedFrames\": " << rep.comparedFrames << ",\n";
-    o << "  \"lagSamples\": " << rep.lagSamples << ", \"lagCorrelation\": " << rep.lagCorrelation << ",\n";
+    o << "  \"lagSamples\": " << rep.lagSamples << ", \"lagCorrelation\": " << rep.lagCorrelation
+      << ", \"polarityInverted\": " << (rep.polarityInverted ? "true" : "false") << ",\n";
     o << "  \"gainDb\": " << rep.gainDb << ", \"gainCorrectedNullDb\": " << rep.gainCorrectedNullDb << ",\n";
     o << "  \"broadbandNullDb\": {";
     for (std::size_t i = 0; i < rep.channelNames.size(); ++i)
@@ -265,6 +334,21 @@ std::string formatReportJson (const NullReport& rep)
         const auto& w = rep.worstWindows[i];
         o << "    { \"startSeconds\": " << w.startSeconds << ", \"residualDb\": " << w.residualDb << ", \"referenceDb\": " << w.referenceDb
           << " }" << (i + 1 < rep.worstWindows.size() ? "," : "") << "\n";
+    }
+    o << "  ],\n  \"phaseBands\": [\n";
+    for (std::size_t i = 0; i < rep.phaseBands.size(); ++i)
+    {
+        const auto& p = rep.phaseBands[i];
+        o << "    { \"centreHz\": " << p.centreHz << ", \"phaseDeg\": " << p.phaseDeg << ", \"coherence\": " << p.coherence << " }"
+          << (i + 1 < rep.phaseBands.size() ? "," : "") << "\n";
+    }
+    o << "  ],\n  \"onsetCount\": " << rep.onsetCount << ", \"medianAttackDeltaDb\": " << rep.medianAttackDeltaDb
+      << ", \"medianPreEchoDb\": " << rep.medianPreEchoDb << ",\n  \"softestOnsets\": [\n";
+    for (std::size_t i = 0; i < rep.softestOnsets.size(); ++i)
+    {
+        const auto& on = rep.softestOnsets[i];
+        o << "    { \"timeSeconds\": " << on.timeSeconds << ", \"attackDeltaDb\": " << on.attackDeltaDb << ", \"preEchoDb\": " << on.preEchoDb
+          << ", \"refPeakDb\": " << on.refPeakDb << " }" << (i + 1 < rep.softestOnsets.size() ? "," : "") << "\n";
     }
     o << "  ]\n}\n";
     return o.str();

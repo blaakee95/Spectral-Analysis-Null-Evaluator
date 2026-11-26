@@ -5,6 +5,7 @@
 #if IPLUG_DSP
 #include "IPlugQueue.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
+#include "dsp/analysis/TransientAnalyzer.h"
 
 #include <atomic>
 #endif
@@ -14,6 +15,7 @@ const int kNumPresets = 1;
 enum EParams
 {
   kParamDeltaMode = 0, // what the delta views show: 0 = level difference, 1 = null residual
+  kParamView,          // which view the editor shows (EView)
   kNumParams
 };
 
@@ -24,10 +26,22 @@ enum EDeltaMode
   kNumDeltaModes
 };
 
+enum EView
+{
+  kViewSpectrum = 0,
+  kViewPhase,
+  kViewTransients,
+  kNumViews
+};
+
 enum ECtrlTags
 {
   kCtrlTagOverlay = 0,
   kCtrlTagHistory,
+  kCtrlTagPhase,
+  kCtrlTagTransient,
+  kCtrlTagTransientHistory,
+  kCtrlTagDeltaModeSwitch,
   kNumCtrlTags
 };
 
@@ -49,6 +63,17 @@ public:
   void OnReset() override;
   void OnIdle() override;
   void GetBusName(ERoute direction, int busIdx, int nBuses, WDL_String& str) const override;
+#endif
+
+#if IPLUG_EDITOR
+  void OnParamChangeUI(int paramIdx, EParamSource source) override;
+
+private:
+  /** Shows the controls for the selected view (kParamView) and hides the rest. */
+  void UpdateViewVisibility();
+#endif
+
+#if IPLUG_DSP
 
 private:
   /** Mono (mid) blocks of both inputs, sample-aligned, sent from the audio thread to OnIdle. */
@@ -71,6 +96,7 @@ private:
 
   // Main thread only.
   sane::analysis::SpectrumAnalyzer mAnalyzer;
+  sane::analysis::TransientAnalyzer mTransients;
   int mAnalyzerGeneration = -1;
 #endif
 };

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <vector>
 
@@ -26,7 +27,12 @@ struct DisplayFrame
     std::array<float, kSpectrumPoints> stemsDb {};    ///< stem sum (main input), dBFS
     std::array<float, kSpectrumPoints> refDb {};      ///< reference (sidechain), dBFS
     std::array<float, kSpectrumPoints> residualDb {}; ///< null residual (stems - reference), dBFS
+    std::array<float, kSpectrumPoints> phaseDeg {};   ///< phase of stems relative to reference, -180..180 degrees
+    std::array<float, kSpectrumPoints> coherence {};  ///< magnitude-squared coherence, 0..1 (0 where both are silent)
+    int lagSamples = 0;                               ///< broadband offset: positive when the stems are late
+    float correlation = 0.0f;                         ///< signed broadband correlation at that offset; negative = inverted polarity
     float hopSeconds = 0.0f;                          ///< time between frames, seconds
+    float sampleRate = 0.0f;                          ///< analysis sample rate, Hz
     bool refPresent = true;                           ///< false when no sidechain is connected (set by the caller)
 };
 
@@ -56,6 +62,16 @@ inline float residualRelativeDb (float residualDb, float stemsDb, float refDb) n
     return residualDb - refDb;
 }
 
+/** Absolute phase difference in degrees, 0..180 (the sign of a phase error rarely matters for display). */
+inline float phaseDeviationDeg (float phaseDeg) noexcept
+{
+    const float a = std::fabs (std::remainder (phaseDeg, 360.0f));
+    return a > 180.0f ? 360.0f - a : a;
+}
+
+/** True when the stems are polarity-inverted relative to the reference. */
+inline bool polarityInverted (const DisplayFrame& f) noexcept { return f.correlation < 0.0f; }
+
 /** Short-time spectra of the stem sum, the reference and their null residual, for display.
 
     Hann-windowed FFT with 75% overlap. The FFT size scales with the sample rate (fftSizeFor), so
@@ -67,6 +83,12 @@ inline float residualRelativeDb (float residualDb, float stemsDb, float refDb) n
     averages power over the band, so tones read lower in the banded output, increasingly so at
     high frequencies where the bands are wider. Stems and reference are treated identically, so
     the delta between them is unaffected.
+
+    Phase: the cross-spectrum S * conj(R) and both power spectra are averaged per bin over time
+    (one-pole, kPhaseAveragingMs). Per display point, phase is the angle of the band's summed
+    cross-spectrum and coherence is |sum C|^2 / (sum |S|^2 * sum |R|^2). The broadband offset is the
+    peak of the averaged cross-correlation (the inverse FFT of the cross-spectrum) within a quarter
+    of the FFT size; its sign gives the polarity.
 
     Runs on a non-realtime thread: prepare() allocates. push() doesn't allocate. */
 class SpectrumAnalyzer
@@ -81,6 +103,7 @@ public:
     static constexpr double kBandOctaves = 1.0 / 6.0;
     static constexpr double kAttackMs = 10.0;
     static constexpr double kReleaseMs = 300.0;
+    static constexpr double kPhaseAveragingMs = 250.0;
 
     enum class Signal { Stems, Reference, Residual };
 
@@ -141,6 +164,7 @@ private:
     };
 
     void analyse() noexcept;
+    void analysePhase() noexcept;
     float bandPowerDb (const std::vector<float>& power, const Band& band) const noexcept;
     static float powerToDb (float power) noexcept;
 
@@ -158,6 +182,12 @@ private:
     std::vector<float> stemsIn, refIn, residualIn;
     std::vector<Fft::Complex> stemsSpec, refSpec, residualSpec;
     std::vector<float> stemsPower, refPower, residualPower;
+
+    // Phase: per-bin time averages of the cross-spectrum and both power spectra (unscaled).
+    std::vector<std::complex<double>> crossAvg;
+    std::vector<double> stemsPowAvg, refPowAvg;
+    std::vector<Fft::Complex> xcorr; // full-length buffer for the inverse FFT
+    double phaseCoeff = 1.0;
 
     std::array<Band, kSpectrumPoints> bands {};
     float attackCoeff = 1.0f, releaseCoeff = 1.0f;

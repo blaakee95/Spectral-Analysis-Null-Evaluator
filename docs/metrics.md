@@ -31,7 +31,48 @@ Two deltas are shown, selected by the *Level / Residual* switch:
 
 **Display:** the overlay shows the reference as a gray fill and the stems as a yellow line. In level mode the gap between them is filled red/blue; in residual mode the residual spectrum is drawn as an orange fill instead. The history strip below shows the last 8–9 s (384 frames) (time × log frequency). Level colours saturate at ±12 dB with a square-root curve, so a 1 dB error is visible. Residual colours run from neutral (null deeper than -48 dB) to orange (0 dB). Cells fade to the background as the louder signal approaches the gate.
 
-_Planned: level match, correlation._
+### Phase and coherence (`dsp/analysis/SpectrumAnalyzer`, Phase tab)
+Shows whether the stems and the reference line up in time and polarity at each frequency. It uses the same STFT frames as the spectral delta.
+
+- **Averaging:** per FFT bin, the cross-spectrum `C = S · conj(R)` and both power spectra are averaged over time (one-pole, τ = 250 ms).
+- **Per display point**, summed over the same 1/6-octave bands as the spectrum:
+
+      phase     = arg(Σ C)                       (stems relative to reference, −180° to +180°)
+      coherence = |Σ C|² / (Σ|S|² · Σ|R|²)       (0 to 1)
+
+  Coherence is 1 when the stems are a fixed gain and phase shift of the reference in that band, and falls as the relationship varies over time (separation artifacts, unrelated content). Where both signals are below −90 dBFS it is 0, and nothing is drawn.
+- **Broadband offset:** the peak of |cross-correlation| (the inverse FFT of the averaged cross-spectrum) within ±¼ FFT size. A positive offset means the stems are late. The sign of the peak gives the polarity, and its normalized value gives the correlation.
+
+What to expect:
+
+| Situation | Phase | Coherence | Offset / polarity |
+|---|---|---|---|
+| Matched | flat at 0° | about 1 | 0, normal |
+| Polarity flip | flat at ±180° | about 1 | 0, INVERTED |
+| Stems late by d samples | slope of −360°·f·d/fs (wraps at high frequencies) | about 1 | +d |
+| Separation smear | 0° on average, but noisy | falling with frequency | 0, normal |
+
+**History strip:** phase deviation |phase|, neutral at 0° and full violet from 90°, faded where coherence is low.
+
+### Transients (`dsp/analysis/TransientAnalyzer`, Transients tab)
+Compares the attacks of the stems with the reference's. Spectrum frames (about 23 ms) are too coarse for this, so it runs in the time domain on the mid signals.
+
+- **Envelope:** per 1 ms block, the peak |x|, with instant attack and a 20 ms release, in dBFS. Both signals are treated identically.
+- **Onsets** are detected in the reference: the envelope rises ≥ 6 dB above its minimum over the previous 10 ms, is at least −50 dBFS, and is ≥ 50 ms after the previous onset.
+- **Per onset**, reported 20 ms after it:
+
+      attack difference = peak(stems) − peak(reference)       over [onset, onset + 10 ms)     negative: softer attack
+      pre-echo          = energy(stems) − energy(reference)   over [onset − 20 ms, onset − 2 ms)  positive: energy before the hit
+
+  Pre-echo is 0 where both signals are below −90 dBFS.
+
+In the live view both are raw level ratios, so a broadband level offset shows up in them too, as it does in the spectrum view: Love Come Down's +2.5 dB reads as an even thin red band. `sane_analyze` (and so `render_check.py`) reports them **after removing the best-fit gain**, the same way as the "null after gain" figure, so its transient figures show only transient-specific differences. Removing the gain assumes sustained content sets it: in material that's almost all hits, softened attacks also lower the best-fit gain, and the corrected figures understate the damage. The live view is unaffected.
+
+**SANE only sees the stem sum.** A separator that smears one stem's attack but puts the missing energy in another stem (usually "other") still sums to an intact attack. These measures catch transient damage that survives in the sum: separators whose stems don't add back up to the mix.
+
+**View:** the last 2 s of both envelopes. The reference is a gray fill and the stems a yellow line, with the gap red where the stems are louder and blue where they're softer. Each onset gets a ▼ marker labelled with its attack difference. **History strip:** the onsets of the last 8 s as bars (up/red = sharper, down/blue = softer, full height at ±6 dB), with an orange dot where pre-echo exceeds 6 dB.
+
+_Planned: level match._
 
 ## Correction
 

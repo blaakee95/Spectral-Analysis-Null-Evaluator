@@ -34,6 +34,7 @@ inline constexpr Rgba historyNeutral { 48, 48, 54, 255 };
 inline constexpr Rgba historyLouder { 255, 70, 55, 255 };
 inline constexpr Rgba historyQuieter { 60, 130, 255, 255 };
 inline constexpr Rgba historyResidual { 255, 150, 40, 255 };
+inline constexpr Rgba historyPhase { 175, 95, 255, 255 }; ///< phase deviation (violet)
 } // namespace palette
 
 /** Level delta (dB) at which the history strip reaches full red or blue. */
@@ -41,6 +42,12 @@ inline constexpr float kDeltaRangeDb = 12.0f;
 
 /** Null depth (dB relative to the reference) shown as neutral in residual mode; 0 dB is full orange. */
 inline constexpr float kResidualRangeDb = 48.0f;
+
+/** Phase deviation (degrees) at which the history strip reaches full violet. */
+inline constexpr float kPhaseRangeDeg = 90.0f;
+
+/** Attack difference (dB) at which onset markers reach full red or blue. */
+inline constexpr float kOnsetRangeDb = 6.0f;
 
 /** Signal level range (dBFS above the delta gate) over which history cells fade in from the background. */
 inline constexpr float kFadeRangeDb = 30.0f;
@@ -81,5 +88,23 @@ inline Rgba residualColor (float residualRelDb, float levelDb) noexcept
     const float t = std::clamp ((residualRelDb + kResidualRangeDb) / kResidualRangeDb, 0.0f, 1.0f);
     const Rgba cell = detail::mix (palette::historyNeutral, palette::historyResidual, t);
     return detail::mix (palette::background, cell, detail::levelVisibility (levelDb));
+}
+
+/** History-strip colour for a phase deviation (degrees, 0..180): neutral when in phase, full violet
+    from kPhaseRangeDeg. Cells fade into the background as coherence drops (the phase there means
+    little) and as the signal gets quiet. */
+inline Rgba phaseColor (float deviationDeg, float coherence, float levelDb) noexcept
+{
+    const float t = std::clamp (deviationDeg / kPhaseRangeDeg, 0.0f, 1.0f);
+    const Rgba cell = detail::mix (palette::historyNeutral, palette::historyPhase, std::sqrt (t));
+    return detail::mix (palette::background, cell, std::clamp (coherence, 0.0f, 1.0f) * detail::levelVisibility (levelDb));
+}
+
+/** Colour of an onset marker for its attack difference (dB): blue when the stems' attack is softer,
+    red when sharper, neutral when matched, saturating at kOnsetRangeDb. */
+inline Rgba onsetColor (float attackDeltaDb) noexcept
+{
+    const float t = std::clamp (attackDeltaDb / kOnsetRangeDb, -1.0f, 1.0f);
+    return detail::mix (palette::historyNeutral, t < 0.0f ? palette::historyQuieter : palette::historyLouder, std::sqrt (std::abs (t)));
 }
 } // namespace sane::ui

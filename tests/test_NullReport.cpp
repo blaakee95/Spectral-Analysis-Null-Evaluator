@@ -161,3 +161,76 @@ TEST_CASE ("Mismatched sample rates are rejected", "[tools][null]")
     CHECK_FALSE (tools::analyseNull (a, b, {}, report, error));
     CHECK_FALSE (error.empty());
 }
+
+TEST_CASE ("Report: polarity and per-band phase", "[tools][null][phase]")
+{
+    const auto l = test::noise (5 * 44100, 0.25f, 1);
+    const auto rr = test::noise (5 * 44100, 0.25f, 2);
+
+    const auto same = analyse (stereo (l, rr), stereo (l, rr));
+    CHECK_FALSE (same.polarityInverted);
+    REQUIRE (same.phaseBands.size() == same.bands.size());
+    for (const auto& p : same.phaseBands)
+    {
+        CHECK (std::abs (p.phaseDeg) < 0.5);
+        CHECK (p.coherence == Catch::Approx (1.0).margin (1e-3));
+    }
+
+    const auto flipped = analyse (stereo (test::scaled (l, -1.0f), test::scaled (rr, -1.0f)), stereo (l, rr));
+    CHECK (flipped.polarityInverted);
+    CHECK (flipped.lagSamples == 0);
+    for (const auto& p : flipped.phaseBands)
+        CHECK (std::abs (p.phaseDeg) == Catch::Approx (180.0).margin (0.5));
+
+    // Stems 2 samples late: phase lags more with frequency (-360 * f * 2 / fs: about -16 deg at 1 kHz).
+    const auto late = analyse (stereo (test::delayed (l, 2), test::delayed (rr, 2)), stereo (l, rr));
+    CHECK (late.lagSamples == 2);
+    const auto phaseAt = [&] (double hz) {
+        for (const auto& p : late.phaseBands)
+            if (hz >= p.centreHz / 1.5 && hz < p.centreHz * 1.5)
+                return p.phaseDeg;
+        return 0.0;
+    };
+    CHECK (phaseAt (1000.0) == Catch::Approx (-16.3).margin (1.5));
+    CHECK (phaseAt (4000.0) < phaseAt (1000.0));
+}
+
+TEST_CASE ("Report: transient summary", "[tools][null][transients]")
+{
+    // Like music: a sustained bed (which sets the best-fit gain) with hits on top.
+    const std::size_t n = 3 * 44100;
+    const auto bed = test::noise (n, 0.2f, 7);
+    const auto burstNoise = test::noise (n, 1.0f, 8);
+    std::vector<float> hits (n, 0.0f);
+    std::vector<std::size_t> starts;
+    for (double t = 0.3; t < 2.7; t += 0.4)
+        starts.push_back (static_cast<std::size_t> (t * kSampleRate));
+    for (std::size_t st : starts)
+        for (std::size_t i = st; i < st + 8820 && i < n; ++i)
+            hits[i] = 0.5f * burstNoise[i] * static_cast<float> (std::exp (-static_cast<double> (i - st) / 1323.0));
+    const auto ref = test::sum (bed, hits);
+
+    const auto same = analyse (stereo (ref, ref), stereo (ref, ref));
+    CHECK (same.onsetCount == starts.size());
+    CHECK (same.medianAttackDeltaDb == 0.0);
+    CHECK (same.medianPreEchoDb == 0.0);
+
+    // Smear only the hits: their first 10 ms ramps in, the bed is untouched.
+    auto smearedHits = hits;
+    for (std::size_t st : starts)
+        for (std::size_t i = 0; i < 441; ++i)
+            smearedHits[st + i] = hits[st + i] * static_cast<float> (i) / 441.0f;
+    const auto smeared = test::sum (bed, smearedHits);
+    const auto soft = analyse (stereo (smeared, smeared), stereo (ref, ref));
+    CHECK (soft.onsetCount == starts.size());
+    CHECK (soft.gainDb > -0.5); // the bed dominates the gain
+    CHECK (soft.medianAttackDeltaDb < -1.5);
+    REQUIRE_FALSE (soft.softestOnsets.empty());
+    CHECK (soft.softestOnsets.front().attackDeltaDb <= soft.medianAttackDeltaDb);
+
+    // A broadband level offset isn't transient damage: the report removes the best-fit gain.
+    const auto quiet = analyse (stereo (test::scaled (ref, 0.5f), test::scaled (ref, 0.5f)), stereo (ref, ref));
+    CHECK (quiet.gainDb == Catch::Approx (-6.02).margin (0.01));
+    CHECK (quiet.medianAttackDeltaDb == Catch::Approx (0.0).margin (0.05));
+    CHECK (quiet.medianPreEchoDb == Catch::Approx (0.0).margin (0.05));
+}

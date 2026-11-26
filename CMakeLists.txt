@@ -43,6 +43,7 @@ add_library(sane_dsp STATIC
     source/dsp/analysis/Fft.cpp
     source/dsp/analysis/NullResidual.cpp
     source/dsp/analysis/SpectrumAnalyzer.cpp
+    source/dsp/analysis/TransientAnalyzer.cpp
 )
 target_include_directories(sane_dsp PUBLIC source)
 
@@ -72,7 +73,9 @@ if(SANE_BUILD_PLUGIN)
             source/SANE.h
             source/ui/ColorMaps.h
             source/ui/GLSupport.h
+            source/ui/PhaseControl.h
             source/ui/SpectrumControls.h
+            source/ui/TransientControls.h
             resources/resource.h
         RESOURCES
             resources/fonts/Roboto-Regular.ttf

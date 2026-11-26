@@ -49,3 +49,23 @@ TEST_CASE ("Residual colour runs from neutral (deep null) to orange (no null)", 
     CHECK (ui::residualColor (6.0f, kLoud) == ui::palette::historyResidual);
     CHECK (ui::residualColor (-12.0f, kLoud).r > ui::residualColor (-36.0f, kLoud).r);
 }
+
+TEST_CASE ("Phase colour: neutral in phase, violet out of phase, faded without coherence", "[colors]")
+{
+    CHECK (ui::phaseColor (0.0f, 1.0f, kLoud) == ui::palette::historyNeutral);
+    CHECK (ui::phaseColor (90.0f, 1.0f, kLoud) == ui::palette::historyPhase);
+    CHECK (ui::phaseColor (180.0f, 1.0f, kLoud) == ui::palette::historyPhase);
+    CHECK (ui::phaseColor (90.0f, 0.0f, kLoud) == ui::palette::background);
+    CHECK (ui::phaseColor (90.0f, 1.0f, -200.0f) == ui::palette::background);
+    CHECK (ui::phaseColor (45.0f, 1.0f, kLoud).b > ui::phaseColor (10.0f, 1.0f, kLoud).b);
+}
+
+TEST_CASE ("Onset colour follows the attack difference", "[colors]")
+{
+    CHECK (ui::onsetColor (0.0f) == ui::palette::historyNeutral);
+    CHECK (ui::onsetColor (-6.0f) == ui::palette::historyQuieter);
+    CHECK (ui::onsetColor (-20.0f) == ui::palette::historyQuieter);
+    CHECK (ui::onsetColor (6.0f) == ui::palette::historyLouder);
+    const Rgba softer = ui::onsetColor (-2.0f);
+    CHECK (softer.b > softer.r);
+}
