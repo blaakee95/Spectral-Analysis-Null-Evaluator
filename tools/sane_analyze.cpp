@@ -12,7 +12,12 @@
 //       Checks a plugin tap dump (SANE_TAP_DUMP, see testhooks/TapDump.h) against the renders: every
 //       packet the analysis received must match the mid of the renders at its song position.
 //       Exit 0 if it matches, 1 if not.
+//
+//   sane_analyze frames <stems.wav> <reference.wav> <out.bin>
+//       Writes every spectrum frame the analyzer produces for the files' mids (FrameDump.h), for
+//       comparison with an independent implementation (scripts/reference_check.py).
 
+#include "FrameDump.h"
 #include "NullReport.h"
 #include "TapCheck.h"
 #include "WavFile.h"
@@ -32,7 +37,8 @@ int usage()
     std::fprintf (stderr, "usage:\n"
                           "  sane_analyze identical <a.wav> <b.wav>\n"
                           "  sane_analyze null <stems.wav> <reference.wav> [--json]\n"
-                          "  sane_analyze tap <dump> <stems.wav> <reference.wav> [--tolerance x] [--min-coverage f]\n");
+                          "  sane_analyze tap <dump> <stems.wav> <reference.wav> [--tolerance x] [--min-coverage f]\n"
+                          "  sane_analyze frames <stems.wav> <reference.wav> <out.bin>\n");
     return 2;
 }
 
@@ -93,6 +99,19 @@ int main (int argc, char** argv)
     AudioFile a, b;
     if (! load (argv[2], a) || ! load (argv[3], b))
         return 2;
+
+    if (std::strcmp (argv[1], "frames") == 0)
+    {
+        if (argc < 5)
+            return usage();
+        std::string error;
+        if (! writeFrameDump (argv[4], a, b, error))
+        {
+            std::fprintf (stderr, "error: %s\n", error.c_str());
+            return 2;
+        }
+        return 0;
+    }
 
     if (std::strcmp (argv[1], "identical") == 0)
     {

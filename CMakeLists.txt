@@ -55,6 +55,7 @@ target_include_directories(sane_dsp PUBLIC source)
 # ---------------------------------------------------------------------------
 if(SANE_BUILD_TOOLS OR SANE_BUILD_TESTS)
     add_library(sane_tools STATIC
+        tools/FrameDump.cpp
         tools/NullReport.cpp
         tools/TapCheck.cpp
         tools/WavFile.cpp

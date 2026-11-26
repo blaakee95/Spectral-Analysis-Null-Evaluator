@@ -261,6 +261,17 @@ The first run fetches both tools into `local/tools/` (git-ignored): pluginval's 
 
 Run it after changes to the plugin class (`source/SANE.*`), its parameters, buses or state, or the editor's lifetime. It doesn't need REAPER closed, but it does need a built plugin, so close REAPER for the build.
 
+### Independent reference: numpy
+
+`scripts/reference_check.py` reimplements the spectrum analysis in numpy from `metrics.md` and compares every frame with SANE's (`sane_analyze frames`). It needs numpy (`python -m pip install numpy`) and a Release `sane_analyze`; no REAPER.
+
+```bat
+python scripts\reference_check.py
+python scripts\reference_check.py local\test-audio\hangar-18\renders\bypass.wav local\test-audio\hangar-18\renders\reference.wav
+```
+
+The first runs synthetic signals at 44.1 to 192 kHz (about 2 minutes). The second runs on a pair of renders from the render check (Love Come Down takes about a minute). It prints `RESULT: PASS` or `FAIL`. Run it after any change to `source/dsp/analysis/SpectrumAnalyzer.*`. A failure means SANE and its spec disagree: decide which is right and change the other (and the script, if the spec changed).
+
 ### Captures: Live and Snapshot
 
 The live views move too fast to read individual hits. SANE always keeps the last 30 s of both signals in memory, even while its window is closed, and can freeze it into a **snapshot** you can step through. The bar at the bottom has a **Live | Snapshot** switch and a **Capture** button.

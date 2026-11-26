@@ -10,6 +10,7 @@ Docs for working on SANE. User-facing material is in [`docs/`](../../docs/): the
 | [`docs/manual.md`](../../docs/manual.md) | The user manual: setup, how to read each view, messages, troubleshooting. Holds the finer details kept off the screen | Changing anything a user sees; keep it in step with the UI |
 | [metrics.md](metrics.md) | What each analysis computes: formulas, constants, sign conventions | Changing or interpreting analysis code; keep it in step with `source/dsp/` |
 | [`scripts/render_check.py`](../../scripts/render_check.py) | Headless render checks against a test project; usage in its docstring | Verifying a plugin or analysis change |
+| [`scripts/reference_check.py`](../../scripts/reference_check.py) | Independent numpy reimplementation of the spectrum analysis, compared frame by frame with SANE's | After changing `source/dsp/analysis/SpectrumAnalyzer.*` or its spec |
 | [`scripts/plugin_check.py`](../../scripts/plugin_check.py) | Host-independent stress tests: pluginval and Steinberg's VST3 validator | After changing the plugin class, parameters, buses, state or editor lifetime |
 | [verification-plan.md](verification-plan.md) | How we prove the display is accurate: the tap, known-answer tests, what's done and what's next | Working on analysis correctness, or wondering how far it's verified |
 | [release-checklist.md](release-checklist.md) | What must be settled before the first public build, and why some of it can never change afterwards | Before any build leaves the VM |

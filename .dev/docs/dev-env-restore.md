@@ -64,7 +64,13 @@ gh --version
 
 If `python` prints nothing or opens the Microsoft Store, Windows' app-execution alias is shadowing the real Python. Use `py -3.12` in place of `python` below, or ask the user to turn the alias off (*Settings → Apps → Advanced app settings → App execution aliases*, both "python" entries).
 
-**Done when:** all four print versions. Take a checkpoint (e.g. `toolchain-clean`).
+Then install numpy, used by `scripts/reference_check.py`:
+
+```bash
+python -m pip install --user numpy
+```
+
+**Done when:** all four print versions and `python -c "import numpy"` succeeds. Take a checkpoint (e.g. `toolchain-clean`).
 
 ## 3. GitHub access — *User*
 The repository is private. Create a **fine-grained personal access token scoped to this one repository** (Contents: read/write), not your main login. See [dev-environment.md, "Getting the code into the VM"](dev-environment.md#getting-the-code-into-the-vm) for why. Then in the VM:
