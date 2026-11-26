@@ -49,7 +49,7 @@ TEST_CASE ("A pure level offset is reported and removed", "[analysis][summary]")
     const auto stems = test::scaled (ref, static_cast<float> (dbToGain (2.5)));
     const auto s = summarise (stems, ref);
     CHECK (s.levelOffsetDb == Approx (2.5).margin (1e-4));
-    CHECK (s.nullDb == Approx (20.0 * std::log10 (dbToGain (2.5) - 1.0)).margin (1e-3)); // about -7.7 dB
+    CHECK (s.nullDb == Approx (20.0 * std::log10 (dbToGain (2.5) - 1.0)).margin (1e-3)); // about -9.5 dB
     CHECK (s.offsetRemovedNullDb < -100.0);
 }
 

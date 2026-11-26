@@ -1,6 +1,6 @@
 # SANE: notes for coding agents
 
-SANE is a VST3 plugin (iPlug2) that compares summed stems (main input) against a reference mix (sidechain). Read `README.md` for the layout, `.dev/docs/dev-environment.md` for the environment and testing, and `docs/metrics.md` for what each analysis computes. Developer docs are in `.dev/docs/` (index: `.dev/docs/README.md`); `docs/` is for user-facing material.
+SANE is a VST3 plugin (iPlug2) that compares summed stems (main input) against a reference mix (sidechain). Read `README.md` for the layout, `.dev/docs/dev-environment.md` for the environment and testing, `.dev/docs/metrics.md` for what each analysis computes, and `docs/manual.md` for how users read the views. Developer docs are in `.dev/docs/` (index: `.dev/docs/README.md`); `docs/` is for user-facing material.
 
 **Rebuilding or setting up a VM?** Follow `.dev/docs/dev-env-restore.md` step by step. It says which steps need the user (GUI, accounts, the cloud drive): stop and ask at those instead of guessing.
 
@@ -48,8 +48,10 @@ SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/te
 
 ## Conventions
 
-- `source/dsp/` is plain C++ with no framework, unit-tested, 4-space indent, `f (x)` call spacing. Keep `docs/metrics.md` in step with it.
+- `source/dsp/` is plain C++ with no framework, unit-tested, 4-space indent, `f (x)` call spacing. Keep `.dev/docs/metrics.md` in step with it.
 - Plugin and UI code (`source/SANE.*`, `source/ui/`) follows iPlug2's style: 2-space indent, `f(x)`.
+- Keep the views uncluttered: on screen, short legends and labels only. How to read a view (what a shape or colour means, what to do about it) goes in `docs/manual.md`. Keep the manual in step with the UI.
+- **`docs/` is for users, not developers.** Write for musicians and engineers in plain language: no formulas, constants, algorithms, class names or tool internals. Describe each view by what's on screen, its controls and what the user does with them, then how to read it. Technical detail belongs in `.dev/docs/`.
 - Nothing heavier than copying samples runs on the audio thread; analysis runs in `OnIdle`.
 - No audio in the repo, ever. Test signals are generated in code (`tests/TestSignals.h`); test songs live in `local/`.
 - **Everything the plugin does must work in any host and format SANE supports, not just REAPER.** Use only what the plugin formats provide (iPlug2's `ITimeInfo` for transport state, the standard sidechain bus), never host-specific APIs. Plugins can't control the host's transport, so the host's play/stop must never change SANE's state (captures are switched Live/Snapshot by the user). Some hosts stop calling `ProcessBlock` while stopped. REAPER-specific code belongs only in test tooling (`scripts/`).

@@ -1,0 +1,169 @@
+# SANE user manual
+
+_Draft. SANE is in early development, and this manual grows with it._
+
+SANE checks stems against the mix they came from. Use it to find out whether a set of stems (from a stem separator, or exported from a session) adds back up to the original mix, and where it doesn't.
+
+## Contents
+
+- [Setting up](#setting-up)
+- [The window at a glance](#the-window-at-a-glance)
+- [Summary line](#summary-line)
+- [Spectrum view](#spectrum-view)
+- [Phase view](#phase-view)
+- [Transients view](#transients-view)
+- [Capture bar](#capture-bar)
+- [Messages](#messages)
+- [Troubleshooting](#troubleshooting)
+
+## Setting up
+
+SANE listens to two things:
+
+- **Main input: the stems.** Insert SANE on the track the stems play through.
+- **Sidechain: the reference.** Send the original mix to SANE's sidechain input.
+
+Your DAW lists SANE's inputs as **Stems** and **Reference**.
+
+1. Route all the stem tracks to one group or bus track, and insert SANE on it, **first in the chain**. Leave the group's fader at 0 dB.
+2. Put the original mix on its own track and route it to **SANE's sidechain input**.
+3. Turn off that track's send to the master, or you'll hear the mix twice.
+
+You hear the stems, unchanged. SANE only watches.
+
+Good to know:
+- Effects on the stem bus **after** SANE don't affect what it shows. Effects **before** it do.
+- An effect with delay on only one of the two tracks (a lookahead limiter, for example) shows up as a timing difference.
+- SANE hears the stems added together. It shows *that* and *where* they differ from the mix, but not *which* stem is responsible.
+
+## The window at a glance
+
+From top to bottom:
+
+| Part | What it's for |
+|---|---|
+| **View tabs:** Spectrum, Phase, Transients | Click to switch views |
+| **Level / Residual** (Spectrum view only, top right) | Switches what the Spectrum view compares |
+| **Summary line** | The overall result in a few numbers, the same in every view |
+| **The view**, with a legend above it | The detail |
+| **History strip** | The last few seconds of the view, so you can see what just went by |
+| **Capture bar** | Freeze the last 30 seconds and study them |
+
+The colours mean the same thing in every view:
+
+| Colour | Meaning |
+|---|---|
+| Gray | the reference (sidechain) |
+| Yellow | the stems (main input) |
+| Red | the stems are louder or sharper than the reference |
+| Blue | the stems are quieter or softer |
+| Orange | what's left over when the stems and the reference don't cancel |
+
+## Summary line
+
+The line above the view sums up the last 10 seconds of playback, for example:
+
+**Last 10 s:  Level offset +2.49 dB   Null −9.5 dB   Null without offset −29.2 dB   Timing +0 smp (+0.00 ms)   Polarity normal**
+
+| Figure | What it tells you | Good result |
+|---|---|---|
+| **Level offset** | Whether the stems are louder (+) or quieter (−) than the mix overall. Red or blue when it's half a dB or more. | 0 dB |
+| **Null** | How completely the stems cancel the mix when one is subtracted from the other. The lower the number, the closer the match. | as low as possible |
+| **Null without offset** | The same, after allowing for the level offset. | as low as possible |
+| **Timing** | Whether the stems are late (+) or early (−). Red when they aren't in time. | 0 |
+| **Polarity** | INVERTED (in red) means the stems are upside down relative to the mix. | normal |
+
+**How to read it:**
+- If **Null** is much worse than **Null without offset**, the level is the main problem. Fix the gain first.
+- If they're about the same, what's left is the stems themselves: separation artifacts or missing parts.
+- Any red in Timing or Polarity is a routing or export problem. Fix it before judging anything else (see [Troubleshooting](#troubleshooting)).
+
+It keeps showing the last result when you stop playback. While you're in a snapshot, it covers the whole snapshot. It shows `--` until there's something to compare.
+
+## Spectrum view
+
+**What you see:** the mix's frequency content as a gray area, and the stems' as a yellow line, from low (left) to high (right). Below it, the history strip shows the same thing over the last several seconds, with time running left to right and low frequencies at the bottom.
+
+**Controls:** the **Level / Residual** switch at the top right.
+
+- **Level:** the space between the yellow line and the gray area is filled **red** where the stems are louder and **blue** where they're quieter. Use it to find frequency ranges the stems have lost or gained: a blue low end means the stems are missing bass. An even, thin band of one colour all the way across is just a level offset.
+- **Residual:** shows, in **orange**, what's left when the stems are subtracted from the mix. The less orange, the better. Unlike Level, this also shows timing and polarity problems: the stems can have the right tone but still fail to cancel.
+
+**History strip:** red and blue (or orange in Residual mode) cells for the last 8–9 seconds. The scale at the right shows how strong each colour is. Quiet passages fade out.
+
+## Phase view
+
+**What you see:** a yellow line labelled **Main vs Sidechain**, showing how well the stems line up with the mix at each frequency. The middle line is perfect alignment. Above the graph, a readout gives the overall **Offset**, **Polarity** and **Correlation**, in red when something's wrong.
+
+**Controls:** none. It follows playback, or the snapshot cursor.
+
+**Reading the line:**
+- **Flat along the middle:** the stems line up with the mix. This is what you want.
+- **Flat along the top or bottom edge:** the polarity is flipped.
+- **Sloping:** the stems are out of time. The steeper the slope, the bigger the gap. Sloping down to the right means the stems are late, up means early. A large gap makes the line zigzag.
+- **Fainter in places:** the stems and the mix don't follow each other consistently there, so the line means less. Separated stems usually fade towards the high end. Where nothing's playing, nothing is drawn.
+
+**History strip:** violet where the stems drift out of line, over the last 8–9 seconds.
+
+## Transients view
+
+**What you see:** the attacks (hits) of the mix as a gray area and of the stems as a yellow line, over the last 2 seconds. Red shows where the stems hit harder, blue where they're softer. Each hit gets a **▼ marker** with a number: how much harder (+) or softer (−) the stems' attack is, in dB.
+
+**Controls:** none while live. In a snapshot:
+- **Zoom** with the mouse wheel or the **−** / **+** buttons at the top right, from 30 seconds down to 50 milliseconds.
+- **Click** in the view to move the cursor there.
+- The line above the view shows the selected hit's details: its time in the song, attack difference, pre-echo, and how loud the hit is in the mix.
+
+**Reading it:**
+- Stem separators often soften attacks, so look for markers that keep reading negative.
+- **Pre-echo** is sound in the stems just *before* a hit, a smeared transient.
+- If the stems are louder overall, every attack reads louder by the same amount. Check the summary line's level offset first.
+
+**History strip:** the hits of the last 8 seconds as bars, **up and red** for harder attacks and **down and blue** for softer ones. An **orange dot** marks a hit with pre-echo.
+
+SANE hears the stems added together, so if one stem loses part of an attack and another stem picks it up, the sum looks fine.
+
+## Capture bar
+
+Live views move fast. SANE always remembers the last 30 seconds, even with its window closed, so you can freeze them and look closely.
+
+**Controls:**
+
+| Control | What it does |
+|---|---|
+| **Capture** | Freezes the last 30 seconds into a snapshot ("Analyzing..." for a moment), then shows it |
+| **Live / Snapshot** | Switches between the live views and the snapshot. The snapshot is kept while you're in Live |
+| **Play / Pause** | Plays through the snapshot |
+| **1x** | Playback speed: 1x, ½x or ¼x |
+| **◀ hit / hit ▶** | Jumps to the previous or next hit |
+| **Overview strip** | Click or drag to move through the snapshot. Gray shows the mix's level, and the ticks are hits, coloured like the transient markers |
+
+In a snapshot, every view shows the moment under the cursor, and the time readout shows where it is in the song.
+
+**Things to know:**
+- Only you switch between Live and Snapshot. Starting or stopping playback in your DAW doesn't, so you can play the song again while studying a snapshot.
+- Only **Capture** replaces the snapshot. There's one snapshot at a time.
+- Snapshots aren't saved with your project. Closing SANE, or changing the sample rate, discards one.
+
+## Messages
+
+| Message | What to do |
+|---|---|
+| **No reference connected** | Route the original mix to SANE's sidechain input (see [Setting up](#setting-up)) |
+| **Reference input is silent** | The stems are playing but the mix isn't reaching SANE. Check the reference track is playing, unmuted, and sent to the sidechain |
+| **`--`** in the summary line | Nothing to compare yet. Play some audio |
+| **The window doesn't open** | Your graphics driver doesn't support what SANE's window needs. Audio still passes through. Update the graphics driver |
+
+## Troubleshooting
+
+**The null is poor everywhere.** Work down the summary line:
+1. **Polarity INVERTED:** flip the polarity of the stems or of the mix track.
+2. **Timing isn't 0:** something delays one of the tracks. Look for an effect with delay on only one of them, a track offset, or stems exported from a different start point.
+3. **Level offset:** the stems are louder or quieter than the mix. If **Null without offset** looks good, that's the whole problem.
+4. Only then is it the stems themselves.
+
+**The Spectrum view looks perfect, but the null is poor.** Level mode only compares tone. Switch to **Residual**, or look at the **Phase** view: timing and polarity problems don't change the tone.
+
+**Everything matches perfectly, even with the stems muted.** SANE is comparing the stems with themselves. Check that its sidechain gets the original mix, not the stem bus, and that SANE's input channels in your DAW are at their defaults: stems on inputs 1–2, sidechain on 3–4.
+
+**I hear the mix twice.** The reference track is still going to the master. Turn off its master send.

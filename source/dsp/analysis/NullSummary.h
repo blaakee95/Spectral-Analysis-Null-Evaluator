@@ -26,7 +26,7 @@ struct NullSums
 /** Below this reference RMS (dBFS) over the summarised span there is no meaningful summary. */
 inline constexpr double kSummaryGateDb = -60.0;
 
-/** Broadband comparison of the stems with the reference over one span. See docs/metrics.md. */
+/** Broadband comparison of the stems with the reference over one span. See .dev/docs/metrics.md. */
 struct NullSummary
 {
     bool valid = false;               ///< the reference RMS reached kSummaryGateDb

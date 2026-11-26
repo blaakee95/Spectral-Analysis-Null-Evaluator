@@ -76,10 +76,9 @@ public:
     }
 
     DrawReadout(g, readout, notice == nullptr);
-    g.DrawText(detail::labelText(EAlign::Near, EVAlign::Middle),
-               "Yellow: phase of the stems relative to the reference (fainter where less coherent).  "
-               "Flat at 0 = aligned,  at \xC2\xB1" "180 = polarity inverted,  sloping = time offset.",
-               legend.GetReducedFromLeft(34.f));
+    // How to read the curve (coherence, flat/inverted/sloping) is in docs/manual.md, not on screen.
+    using Item = detail::LegendItem;
+    detail::drawLegend(g, legend.GetReducedFromLeft(34.f), {Item{Item::Kind::Line, palette::stemsLine, "Main vs Sidechain"}});
     detail::drawNotice(g, plot, notice);
   }
 

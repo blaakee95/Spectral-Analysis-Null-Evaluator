@@ -198,7 +198,7 @@ Accepted results (`baseline.json` in each folder):
 What they show:
 
 - **Love Come Down's +2.5 dB offset is in its stem files.** The projects are routed identically and everything is at unity, and Hangar 18 shows no offset. Expect a uniform thin red band in SANE's level view for Love Come Down.
-- **Attacks survive in the sum.** Both songs' transients match the reference once the gain is removed (softest single hit: −1.2 dB in Love Come Down, −0.3 dB in Hangar 18). As `docs/metrics.md` explains, per-stem smearing cancels out in the stem sum, so this isn't evidence that individual stems are clean.
+- **Attacks survive in the sum.** Both songs' transients match the reference once the gain is removed (softest single hit: −1.2 dB in Love Come Down, −0.3 dB in Hangar 18). As [metrics.md](metrics.md) explains, per-stem smearing cancels out in the stem sum, so this isn't evidence that individual stems are clean.
 - **Separation, not MP3, limits both nulls.** Once Love Come Down's offset is removed it nulls as deeply as the lossless Hangar 18 (about −29 dB). The MP3 codec noise sits below the separation residual.
 - **Hangar 18 is the cleaner test for the residual and frequency-dependent errors.** It has no level offset to see past, and its stems are lossless.
 - **Neither covers other sample rates.** Both are 44.1 kHz, so the 48 kHz-and-up paths are covered only by the unit tests (generated signals).

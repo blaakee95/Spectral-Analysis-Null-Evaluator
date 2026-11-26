@@ -1,13 +1,14 @@
 # Developer docs
 
-Docs for working on SANE. User-facing reference material (what the plugin's views and figures mean) is in [`docs/`](../../docs/), which will become the user manual.
+Docs for working on SANE. User-facing material is in [`docs/`](../../docs/): the user manual ([`manual.md`](../../docs/manual.md), how to set up and read SANE).
 
 | Doc | What it's for | Read it when |
 |---|---|---|
 | [dev-env-restore.md](dev-env-restore.md) | **The ordered procedure** for rebuilding the whole dev environment, from a fresh VM to passing render checks | Setting up a new or rebuilt VM; checking the environment is complete |
 | [dev-environment.md](dev-environment.md) | Reference: why a VM, VM settings, building and debugging, REAPER settings, Mesa, testing in REAPER, the test songs and their expected results, captures, backups | You need the detail or reasoning behind a step |
 | [`CLAUDE.md`](../../CLAUDE.md) | Working rules for coding agents: build and test commands, what to verify after changes, gotchas, conventions | Every session (agents read it automatically) |
-| [`docs/metrics.md`](../../docs/metrics.md) | What each analysis computes: formulas, constants, sign conventions | Changing or interpreting analysis code; keep it in step with `source/dsp/` |
+| [`docs/manual.md`](../../docs/manual.md) | The user manual: setup, how to read each view, messages, troubleshooting. Holds the finer details kept off the screen | Changing anything a user sees; keep it in step with the UI |
+| [metrics.md](metrics.md) | What each analysis computes: formulas, constants, sign conventions | Changing or interpreting analysis code; keep it in step with `source/dsp/` |
 | [`scripts/render_check.py`](../../scripts/render_check.py) | Headless render checks against a test project; usage in its docstring | Verifying a plugin or analysis change |
 | [`scripts/plugin_check.py`](../../scripts/plugin_check.py) | Host-independent stress tests: pluginval and Steinberg's VST3 validator | After changing the plugin class, parameters, buses, state or editor lifetime |
 | [release-checklist.md](release-checklist.md) | What must be settled before the first public build, and why some of it can never change afterwards | Before any build leaves the VM |
@@ -15,6 +16,6 @@ Docs for working on SANE. User-facing reference material (what the plugin's view
 
 Where things live:
 - `.dev/` holds developer material.
-- `docs/` holds user material.
+- `docs/` holds user material, written for musicians and engineers: plain language, each view described by its controls and what the user does with them. No formulas or implementation details.
 - `local/` (git-ignored) holds the test songs, renders and backups.
 - The test audio itself lives only on the user's cloud drive, never in git.

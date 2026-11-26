@@ -302,11 +302,12 @@ private:
     const IText text = detail::labelText(EAlign::Near, EVAlign::Middle);
     if (!mCapture)
     {
+      // What the markers mean is in docs/manual.md, not on screen.
       mZoomInRect = mZoomOutRect = IRECT();
-      g.DrawText(text,
-                 "Gray: reference level   Yellow: stems   Red / blue: stems louder / softer   "
-                 "Markers: each hit's attack, stems vs reference (dB, - = softer)",
-                 area);
+      using Item = detail::LegendItem;
+      detail::drawLegend(g, area,
+                         {Item{Item::Kind::Fill, palette::referenceFill, detail::kLegendReference, palette::referenceLine},
+                          Item{Item::Kind::Line, palette::stemsLine, detail::kLegendStems}});
       return;
     }
 

@@ -1,7 +1,8 @@
 #pragma once
 
 // SANE's spectrum views:
-//   SpectrumOverlayControl - live spectra: reference as a gray fill, stems as a yellow line, and
+//   SpectrumOverlayControl - live spectra, with a legend naming the inputs: reference (sidechain)
+//                            as a gray fill, stems (main input) as a yellow line, and
 //                            the gap between them filled red (stems louder) or blue (stems quieter).
 //                            In residual mode the gap is replaced by the null residual's spectrum.
 //   DeltaHistoryControl    - the delta over the last few seconds, time x log frequency.
@@ -23,6 +24,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <vector>
 
 namespace sane::ui
@@ -166,6 +168,45 @@ void strokeCurve(IGraphics& g, std::size_t count, X x, V value, Y y, Rgba color,
   g.PathStroke(toIColor(color), thickness, IStrokeOptions());
 }
 
+/** Legend labels for the two inputs: what each signal should be, and where SANE receives it. They
+    match the bus names SANE gives the host (SANE::GetBusName), so they read the same in any DAW. */
+inline constexpr const char* kLegendReference = "Reference (sidechain)";
+inline constexpr const char* kLegendStems = "Stems (main input)";
+
+struct LegendItem
+{
+  enum class Kind { Fill, Line };
+  Kind kind;
+  Rgba colour;
+  const char* label;
+  Rgba outline{0, 0, 0, 0}; ///< Fill only: drawn around the swatch when not transparent
+};
+
+/** Draws swatch + label items left to right from area.L, vertically centred. Returns the x after the last item. */
+inline float drawLegend(IGraphics& g, const IRECT& area, std::initializer_list<LegendItem> items)
+{
+  const IText text = labelText(EAlign::Near, EVAlign::Middle);
+  float x = area.L;
+  for (const auto& item : items)
+  {
+    const IRECT swatch(x, area.MH() - 4.f, x + 14.f, area.MH() + 4.f);
+    if (item.kind == LegendItem::Kind::Fill)
+    {
+      g.FillRect(toIColor(item.colour), swatch);
+      if (item.outline.a > 0)
+        g.DrawRect(toIColor(item.outline), swatch);
+    }
+    else
+      g.DrawLine(toIColor(item.colour), swatch.L, swatch.MH(), swatch.R, swatch.MH(), nullptr, 2.f);
+    x = swatch.R + 5.f;
+    IRECT measured;
+    const float w = g.MeasureText(text, item.label, measured);
+    g.DrawText(text, item.label, IRECT(x, area.T, x + w + 2.f, area.B));
+    x += w + 16.f;
+  }
+  return x;
+}
+
 /** Why the comparison can't be shown, or nullptr: no sidechain, or a silent reference with live stems. */
 inline const char* referenceNotice(bool refPresent, float refPeakDb, float stemsPeakDb)
 {
@@ -231,7 +272,8 @@ public:
     using detail::kSpectrumPoints;
 
     g.FillRect(toIColor(palette::background), mRECT);
-    const IRECT plot = mRECT.GetReducedFromLeft(34.f).GetReducedFromBottom(18.f).GetReducedFromTop(4.f).GetReducedFromRight(4.f);
+    const IRECT legend = mRECT.GetFromTop(18.f).GetReducedFromLeft(34.f);
+    const IRECT plot = mRECT.GetReducedFromLeft(34.f).GetReducedFromBottom(18.f).GetReducedFromTop(22.f).GetReducedFromRight(4.f);
     DrawGrid(g, plot);
 
     const auto x = [&](std::size_t i) { return plot.L + plot.W() * static_cast<float>(i) / static_cast<float>(kSpectrumPoints - 1); };
@@ -259,6 +301,15 @@ public:
     detail::strokeCurve(g, kSpectrumPoints, x, stems, y, palette::stemsLine, 1.5f);
 
     g.PathClipRegion();
+
+    // Red/blue need no key (the colours and the history scale say it); the residual fill does.
+    using Item = detail::LegendItem;
+    const Item reference{Item::Kind::Fill, palette::referenceFill, detail::kLegendReference, palette::referenceLine};
+    const Item stemsItem{Item::Kind::Line, palette::stemsLine, detail::kLegendStems};
+    if (residualMode)
+      detail::drawLegend(g, legend, {reference, stemsItem, Item{Item::Kind::Fill, palette::residualFill, "Null residual (stems - reference)"}});
+    else
+      detail::drawLegend(g, legend, {reference, stemsItem});
 
     detail::drawNotice(g, plot, detail::referenceNotice(f));
   }
