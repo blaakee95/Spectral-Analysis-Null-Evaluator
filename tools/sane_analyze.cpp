@@ -7,12 +7,19 @@
 //       Compares a stem-sum render against its reference: alignment, best-fit gain, broadband
 //       null per channel, long-term octave-band level delta and null depth (the same analysis
 //       the editor shows), and the worst 1-second windows.
+//
+//   sane_analyze tap <dump> <stems.wav> <reference.wav> [--tolerance x] [--min-coverage f]
+//       Checks a plugin tap dump (SANE_TAP_DUMP, see testhooks/TapDump.h) against the renders: every
+//       packet the analysis received must match the mid of the renders at its song position.
+//       Exit 0 if it matches, 1 if not.
 
 #include "NullReport.h"
+#include "TapCheck.h"
 #include "WavFile.h"
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -24,7 +31,8 @@ int usage()
 {
     std::fprintf (stderr, "usage:\n"
                           "  sane_analyze identical <a.wav> <b.wav>\n"
-                          "  sane_analyze null <stems.wav> <reference.wav> [--json]\n");
+                          "  sane_analyze null <stems.wav> <reference.wav> [--json]\n"
+                          "  sane_analyze tap <dump> <stems.wav> <reference.wav> [--tolerance x] [--min-coverage f]\n");
     return 2;
 }
 
@@ -46,6 +54,41 @@ int main (int argc, char** argv)
 {
     if (argc < 4)
         return usage();
+
+    if (std::strcmp (argv[1], "tap") == 0)
+    {
+        if (argc < 5)
+            return usage();
+        // Renders are 24-bit: each channel is within 2^-24 of the plugin's input, so the mid is too.
+        // The default allows for that plus float rounding, and is still about -120 dBFS.
+        // Coverage: a faster-than-realtime render outruns OnIdle and drops packets (counted in the dump),
+        // so only require that most of the song was seen. Every packet that was seen must match.
+        double tolerance = 1e-6, minCoverage = 0.5;
+        for (int i = 5; i < argc; i += 2)
+        {
+            if (i + 1 >= argc)
+                return usage();
+            if (std::strcmp (argv[i], "--tolerance") == 0)
+                tolerance = std::atof (argv[i + 1]);
+            else if (std::strcmp (argv[i], "--min-coverage") == 0)
+                minCoverage = std::atof (argv[i + 1]);
+            else
+                return usage();
+        }
+        sane::testhooks::TapDump dump;
+        std::string error;
+        if (! sane::testhooks::readTapDump (argv[2], dump, error))
+        {
+            std::fprintf (stderr, "error: %s\n", error.c_str());
+            return 2;
+        }
+        AudioFile stems, ref;
+        if (! load (argv[3], stems) || ! load (argv[4], ref))
+            return 2;
+        const auto result = checkTap (dump, stems, ref, tolerance);
+        std::fputs (formatTapCheck (result, tolerance, minCoverage).c_str(), stdout);
+        return result.passed (minCoverage) ? 0 : 1;
+    }
 
     AudioFile a, b;
     if (! load (argv[2], a) || ! load (argv[3], b))

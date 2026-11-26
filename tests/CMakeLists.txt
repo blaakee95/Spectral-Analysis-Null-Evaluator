@@ -15,6 +15,7 @@ add_executable(sane_tests
     test_PhaseAnalysis.cpp
     test_SpectrumAccuracy.cpp
     test_SpectrumAnalyzer.cpp
+    test_TapCheck.cpp
     test_TransientAnalyzer.cpp
     test_OutputGuard.cpp)
 target_link_libraries(sane_tests PRIVATE sane_dsp sane_tools Catch2::Catch2WithMain)

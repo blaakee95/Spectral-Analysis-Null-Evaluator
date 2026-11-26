@@ -20,12 +20,19 @@ Prove the analyzer is fed exactly what SANE receives.
 
 - ☑ **1a. Extract the tap.** `source/dsp/analysis/InputTap.h` (header-only, templated on the sample type): `selectTapChannels` (which channels are stems and which reference) and `downmixTap` (the mid of each). `ProcessBlock` calls them and keeps no tap logic of its own.
 - ☑ **1b. Unit tests** (`tests/test_InputTap.cpp`): every layout SANE declares (`1-1`, `1.1-1`, `2-2`, `2.2-2`), disconnected channels, no sidechain, a mono sidechain, extra channels ignored; downmix values (L only gives −6 dB, anti-phase L/R gives 0), sample-type conversion, start and length offsets.
-- ☐ **1c. Count dropped packets.** `mAnalysisQueue.Push` drops packets silently when the main thread falls behind, so the analyzer sees spliced audio. Add an atomic counter, incremented on a failed push.
-- ☐ **1d. Check the tap inside a real render.**
+- ☑ **1c. Count dropped packets.** `mAnalysisQueue.Push` drops packets silently when the main thread falls behind, so the analyzer sees spliced audio. Add an atomic counter, incremented on a failed push.
+- ☑ **1d. Check the tap inside a real render.**
   - Behind a CMake option `SANE_TEST_HOOKS` (off for release builds, see `release-checklist.md`): when the environment variable `SANE_TAP_DUMP=<file>` is set, `OnIdle` (main thread) appends every packet the analyzer receives to a binary file: song position, reference-present flag, 256 + 256 samples. The file ends with the dropped-packet count.
   - `sane_analyze tap <dump> <stems.wav> <reference.wav>` compares each packet with the mid of the renders at its song position. The renders are 24-bit, so the tolerance is about 2⁻²³.
   - `render_check.py` step [4], "Analysis tap", sets the variable for the `sane` render. FAIL on any mismatch or missing-reference packet, or if fewer than about 90% of packets arrived. It always reports the drops.
   - To verify first: does REAPER report a running transport and song positions during a command-line render (if not, line packets up by the matching offset), and does `OnIdle` keep up with a faster-than-realtime render?
+
+**Results (2026-11-26):** every packet the analysis received matches the rendered audio.
+- **Love Come Down:** 62,491 packets compared, 0 mismatched. The largest difference is 5.96e-8, exactly 2⁻²⁴: the rounding of its 24-bit render.
+- **Hangar 18:** 9,313 packets compared, 0 mismatched, largest difference exactly 0 (sample-exact).
+- **Song positions:** REAPER reports them during a command-line render. About 60–80 packets per render have none, at its edges.
+- **Drops:** a render runs far faster than real time and outruns `OnIdle`: 0.7% of packets dropped in Love Come Down, about 6% in Hangar 18. So the check requires 50% coverage by default (`--min-coverage`), not 90%; what it proves is that every packet that arrived is exact. In real-time playback the queue holds about 3 s, so drops should only follow a main-thread stall of that length.
+- `tests/test_TapCheck.cpp` covers the dump format (round trip, truncation) and shows the check catches a one-sample offset, swapped inputs, one channel instead of the mid, and a missing reference.
 
 ## Part 2: known-answer tests
 
@@ -51,6 +58,7 @@ Prove the analyzer is fed exactly what SANE receives.
 
 ## Later
 
+- ☐ **Show dropped packets in the UI.** The counter exists (1c), but users never see it. A short notice after a stall would tell them the views skipped some audio.
 - ☐ **Drawing geometry:** move value-to-y, point-to-x and the red/blue band construction into pure functions with unit tests.
 - ☐ **Hover readout** on the Spectrum view (frequency, reference dB, stems dB, delta), so users and developers can check the plot against known input.
 - ☐ **Independent numpy reference**, written from `metrics.md`, compared frame by frame with a `sane_analyze` frame dump.
@@ -60,4 +68,4 @@ Prove the analyzer is fed exactly what SANE receives.
 
 ## Order
 
-1a + 1b (done), then Part 2 (done, with the T6 decision open), then 1c + 1d, then the later items. After each step: unit tests, the Release accuracy tests, `plugin_check.py` and both render checks.
+1a + 1b, Part 2 and 1c + 1d are done (the T6 decision is open). Next: the later items. After each step: unit tests, the Release accuracy tests, `plugin_check.py` and both render checks.

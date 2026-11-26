@@ -13,6 +13,10 @@ Then checks, using sane_analyze:
   1. passthrough: sane.wav must be sample-identical to bypass.wav
   2. null report: bypass.wav (stems) against reference.wav, saved as report.txt / report.json
   3. baseline (if baseline.json exists next to the project): the null figures must match it
+  4. analysis tap: while sane.wav renders, the plugin records every packet its analysis receives
+     (SANE_TAP_DUMP, a test hook in builds with SANE_TEST_HOOKS) to tap.bin; each packet must match
+     the mid of bypass.wav and reference.wav at its song position. This proves the analysis sees
+     exactly the audio SANE receives. Skipped (with a note) for a plugin built without the hook.
 
 Exit code 0 if every check passes, 1 if a check fails, 2 on a setup error.
 Uses only the Python standard library.
@@ -196,13 +200,18 @@ def write_variants(project, out_dir):
 # Rendering and checks
 
 
-def render(reaper, rpp, wav, timeout):
+def render(reaper, rpp, wav, timeout, tap_dump=None):
     if wav.exists():
         wav.unlink()
+    env = None
+    if tap_dump is not None:
+        if tap_dump.exists():
+            tap_dump.unlink()
+        env = dict(os.environ, SANE_TAP_DUMP=str(tap_dump))
     started = time.time()
     cmd = [str(reaper), "-newinst", "-nosplash", "-renderproject", str(rpp)]
     try:
-        subprocess.run(cmd, timeout=timeout, check=False)
+        subprocess.run(cmd, timeout=timeout, check=False, env=env)
     except subprocess.TimeoutExpired:
         fail_setup(f"REAPER did not finish rendering {rpp.name} within {timeout} s (a dialog may be open)")
     if not wav.exists():
@@ -285,6 +294,7 @@ def main():
     out_dir.mkdir(exist_ok=True)
     tool = find_analyzer(args.analyze)
     wavs = {name: out_dir / f"{name}.wav" for name in VARIANTS}
+    tap_dump = out_dir / "tap.bin"
 
     if not args.skip_render:
         if not args.reaper or not pathlib.Path(args.reaper).exists():
@@ -292,7 +302,7 @@ def main():
         print(f"Rendering {project_path.name} ...")
         variants = write_variants(Project(project_path), out_dir)
         for name in VARIANTS:
-            render(args.reaper, variants[name], wavs[name], args.timeout)
+            render(args.reaper, variants[name], wavs[name], args.timeout, tap_dump if name == "sane" else None)
 
     ok = True
 
@@ -331,6 +341,15 @@ def main():
             print(f"  matches baseline (within {BASELINE_TOLERANCE_DB} dB, {PHASE_DEG_TOLERANCE} deg, {PHASE_COHERENCE_TOLERANCE} coherence)")
     else:
         print("\n[3] No baseline.json yet: run with --save-baseline once the results look right")
+
+    print("\n[4] Analysis tap: what SANE's analysis received vs the rendered audio")
+    if tap_dump.exists():
+        r = run_tool(tool, "tap", tap_dump, wavs["bypass"], wavs["reference"])
+        print("  " + (r.stdout or r.stderr).strip().replace("\n", "\n  "))
+        if r.returncode != 0:
+            ok = False
+    else:
+        print("  skipped: no tap.bin (the plugin was built without SANE_TEST_HOOKS, or --skip-render with no earlier dump)")
 
     print("\nRESULT: " + ("PASS" if ok else "FAIL"))
     sys.exit(0 if ok else 1)

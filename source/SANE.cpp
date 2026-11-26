@@ -26,6 +26,9 @@ SANE::SANE(const InstanceInfo& info)
   SetChannelLabel(ERoute::kInput, 1, "Stems R");
   SetChannelLabel(ERoute::kInput, 2, "Reference L");
   SetChannelLabel(ERoute::kInput, 3, "Reference R");
+#ifdef SANE_TEST_HOOKS
+  mTapDump.open(sane::testhooks::tapDumpPath(), AnalysisPacket::kSize); // does nothing unless SANE_TAP_DUMP is set
+#endif
 #endif
 
 #if IPLUG_EDITOR
@@ -159,7 +162,8 @@ void SANE::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
     if (mPendingCount == AnalysisPacket::kSize)
     {
       mPendingPacket.refPresent = channels.refPresent();
-      mAnalysisQueue.Push(mPendingPacket); // dropped if the UI side has fallen behind
+      if (!mAnalysisQueue.Push(mPendingPacket)) // dropped if the UI side has fallen behind
+        mDroppedPackets.fetch_add(1, std::memory_order_relaxed);
       mPendingCount = 0;
     }
   }
@@ -208,6 +212,10 @@ void SANE::OnIdle()
     if (pk.refPresent)
       mSummary.push(pk.stems, pk.ref, AnalysisPacket::kSize);
     mLastRefPresent = pk.refPresent;
+#ifdef SANE_TEST_HOOKS
+    mTapDump.writePacket(pk.songSamplePos, pk.refPresent, pk.stems, pk.ref);
+    mTapDump.writeDrops(mDroppedPackets.load(std::memory_order_relaxed));
+#endif
   };
 
 #if IPLUG_EDITOR

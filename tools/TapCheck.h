@@ -1,0 +1,40 @@
+#pragma once
+
+#include "WavFile.h"
+#include "testhooks/TapDump.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+namespace sane::tools
+{
+/** How a plugin's tap dump compares with the audio the host rendered (verification plan, step 1d). */
+struct TapCheckResult
+{
+    std::size_t packets = 0;          ///< packets in the dump
+    std::size_t compared = 0;         ///< packets compared against the renders
+    std::size_t comparedSamples = 0;
+    std::size_t noPosition = 0;       ///< packets without a song position (transport stopped or unknown): not comparable
+    std::size_t outside = 0;          ///< packets entirely outside the rendered range (e.g. after the end)
+    std::size_t noReference = 0;      ///< packets the plugin received without a sidechain
+    std::size_t mismatched = 0;       ///< compared packets with any sample beyond the tolerance
+    long long firstMismatchSample = -1;
+    double maxStemsDiff = 0.0, maxRefDiff = 0.0; ///< largest absolute sample difference
+    std::uint32_t drops = 0;          ///< packets the plugin dropped before analysis
+    bool truncated = false;
+    double coverage = 0.0;            ///< compared samples / rendered length
+
+    /** Every comparable packet matched, none lacked a reference, and at least `minCoverage` of the render was seen. */
+    bool passed (double minCoverage) const noexcept
+    {
+        return compared > 0 && mismatched == 0 && noReference == 0 && coverage >= minCoverage;
+    }
+};
+
+/** Compares each dumped packet with the mid (mean of the channels) of `stems` and `reference` at the
+    packet's song position. A sample matches when it's within `tolerance` of the render. */
+TapCheckResult checkTap (const testhooks::TapDump& dump, const AudioFile& stems, const AudioFile& reference, double tolerance);
+
+std::string formatTapCheck (const TapCheckResult& r, double tolerance, double minCoverage);
+} // namespace sane::tools

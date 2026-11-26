@@ -232,6 +232,7 @@ Then it checks:
 1. **Passthrough:** `sane.wav` must be sample-identical to `bypass.wav`.
 2. **Null report:** `bypass.wav` against `reference.wav`. This covers alignment, best-fit gain, the null with and without that gain, octave-band level delta and null depth (the same analysis the editor shows), and the worst 1-second windows. It's saved as `renders\report.txt` and `report.json`.
 3. **Baseline:** if `baseline.json` exists, every figure must be within 0.1 dB of it, and the alignment must be equal.
+4. **Analysis tap:** while `sane.wav` renders, the script sets `SANE_TAP_DUMP`, and the plugin records every packet its analysis receives to `renders\tap.bin` (about 130 MB for Love Come Down). `sane_analyze tap` checks each packet against the mid of `bypass.wav` and `reference.wav` at its song position. This proves the analysis sees exactly the audio SANE receives. It needs a plugin built with `SANE_TEST_HOOKS` (the default); without it, the step is skipped with a note. The render runs faster than real time, so some packets are dropped before analysis; the report counts them, and at least half the song must be covered.
 
 Exit code 0 means everything passed, 1 means a check failed, and 2 means a setup problem, such as REAPER missing, the pin map wrong, or the routing missing. Useful options: `--skip-render` (re-check existing renders), `--save-baseline` (accept this run's report), `--analyze <exe>`. A render takes about 15 s for this song.
 

@@ -30,7 +30,7 @@ State is currently the parameter values only. If SANE later saves more (a chunk)
 ## Before every release
 
 - [ ] `PLUG_VERSION_HEX` / `PLUG_VERSION_STR` in `config.h` match `project(SANE VERSION …)` in `CMakeLists.txt`.
-- [ ] Release build: `cmake --build --preset vs-release --target SANE-vst3`.
+- [ ] Release build **without the test hooks**: configure with `-DSANE_TEST_HOOKS=OFF` (the dev default is ON, which compiles in the `SANE_TAP_DUMP` file writer), then `cmake --build --preset vs-release --target SANE-vst3`.
 - [ ] Unit tests pass.
 - [ ] `python scripts/plugin_check.py` prints `RESULT: PASS` (pluginval at strictness 10 plus Steinberg's VST3 validator).
 - [ ] Both render checks print `RESULT: PASS` (see `CLAUDE.md`).

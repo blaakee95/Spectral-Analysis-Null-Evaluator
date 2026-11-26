@@ -8,9 +8,13 @@
 #include "dsp/analysis/NullSummary.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
+#ifdef SANE_TEST_HOOKS
+#include "testhooks/TapDump.h"
+#endif
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <future>
 #include <memory>
 #endif
@@ -109,8 +113,14 @@ private:
     double songSamplePos; // song position of stems[0]; < 0 when the transport is stopped or unknown
   };
 
-  // Audio thread -> main thread. Packets are dropped (never waited on) if the queue is full.
+  // Audio thread -> main thread. Packets are dropped (never waited on) if the queue is full; the
+  // audio thread counts them, so a gap in the analysed audio is never silent.
   IPlugQueue<AnalysisPacket> mAnalysisQueue{512};
+  std::atomic<std::uint32_t> mDroppedPackets{0};
+#ifdef SANE_TEST_HOOKS
+  // Test hook (main thread): every packet the analysis receives, when SANE_TAP_DUMP names a file.
+  sane::testhooks::TapDumpWriter mTapDump;
+#endif
   AnalysisPacket mPendingPacket{};
   int mPendingCount = 0;
 

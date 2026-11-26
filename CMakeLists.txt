@@ -15,6 +15,7 @@ endif()
 option(SANE_BUILD_PLUGIN "Build the SANE VST3 plugin (needs the iPlug2 submodule and VST3 SDK)" ${_sane_plugin_default})
 option(SANE_BUILD_TESTS  "Build the DSP unit tests (fetches Catch2)" ON)
 option(SANE_BUILD_TOOLS  "Build the offline analysis tools (sane_analyze)" ON)
+option(SANE_TEST_HOOKS   "Build the plugin's test hooks (SANE_TAP_DUMP). Turn off for release builds" ON)
 
 include(FetchContent)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -55,6 +56,7 @@ target_include_directories(sane_dsp PUBLIC source)
 if(SANE_BUILD_TOOLS OR SANE_BUILD_TESTS)
     add_library(sane_tools STATIC
         tools/NullReport.cpp
+        tools/TapCheck.cpp
         tools/WavFile.cpp
     )
     target_include_directories(sane_tools PUBLIC tools)
@@ -74,6 +76,7 @@ if(SANE_BUILD_PLUGIN)
             source/SANE.cpp
             source/SANE.h
             source/dsp/analysis/InputTap.h
+            source/testhooks/TapDump.h
             source/ui/CaptureBarControl.h
             source/ui/CaptureView.h
             source/ui/ColorMaps.h
@@ -87,6 +90,9 @@ if(SANE_BUILD_PLUGIN)
             resources/fonts/Roboto-Regular.ttf
         FORMATS VST3
         LINK sane_dsp)
+    if(SANE_TEST_HOOKS)
+        target_compile_definitions(SANE-vst3 PRIVATE SANE_TEST_HOOKS)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------
