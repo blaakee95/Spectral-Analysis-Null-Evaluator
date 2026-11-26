@@ -91,6 +91,8 @@ It keeps showing the last result when you stop playback. While you're in a snaps
 
 **History strip:** red and blue (or orange in Residual mode) cells for the last 8–9 seconds. The scale at the right shows how strong each colour is. Quiet passages fade out.
 
+**The curves follow the peaks.** They rise quickly and fall slowly, so they're easy to read while the music moves. Steady sounds show their true level. Noisy sounds, like hiss, cymbals, reverb and separation artifacts, draw a little higher than their average: up to about 3 dB at the low end and about 1 dB at the top. The mix and the stems are drawn the same way, so the comparison between them isn't affected.
+
 ## Phase view
 
 **What you see:** a yellow line labelled **Main vs Sidechain**, showing how well the stems line up with the mix at each frequency. The middle line is perfect alignment. Above the graph, a readout gives the overall **Offset**, **Polarity** and **Correlation**, in red when something's wrong.

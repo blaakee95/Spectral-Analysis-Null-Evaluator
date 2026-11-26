@@ -10,7 +10,7 @@
 // too slow for the Debug suite, so they're hidden. Run them in Release after any analysis change:
 //   cmake --build --preset vs-release --target sane_tests
 //   ./build/vs/tests/Release/sane_tests.exe "[accuracy]"
-// "[explore]" runs T6, which reports rather than checks.
+// T6 guards a documented, deliberate bias (the peak-reading display) rather than an exact answer.
 
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "TestSignals.h"
@@ -361,11 +361,14 @@ TEST_CASE ("Accuracy T5: a tone reads its exact level through the banding", "[sp
     }
 }
 
-TEST_CASE ("Accuracy T6 (exploratory): white noise draws flat", "[spectrum][.explore]")
+TEST_CASE ("Accuracy T6: the display reads noise on its peaks, by design", "[spectrum][.accuracy]")
 {
     // Expected per-bin power of white noise with variance s2 through the scaled Hann window: 6 s2 / N.
-    // The display smooths in dB with a fast attack and slow release, which biases noisy values upwards,
-    // more so in narrow (low) bands with few bins. This test reports how far from flat the display is.
+    // The display smooths in dB with a fast attack and slow release, so it follows the peaks of a
+    // fluctuating level and reads noise above its average power, more so in narrow (low) bands with
+    // few bins. That's a deliberate design decision (2026-11-26, see .dev/docs/metrics.md "Peak-reading").
+    // This guards the documented size of the effect, so a change to the ballistics or banding that
+    // alters it is noticed and the docs updated: measured +1.5..+2.8 dB below 1 kHz, +0.4..+1.0 above 5 kHz.
     for (double fs : kRates)
     {
         const auto ref = noiseFor (fs, 4.0);
@@ -378,7 +381,10 @@ TEST_CASE ("Accuracy T6 (exploratory): white noise draws flat", "[spectrum][.exp
             for (std::size_t i = 0; i < kSpectrumPoints; ++i)
                 if (std::abs (std::log (analysis::spectrumPointHz (i) / hz)) < std::abs (std::log (analysis::spectrumPointHz (best) / hz)))
                     best = i;
-            WARN (fs << " Hz: " << hz << " Hz reads " << level[best] - expected << " dB from the expected level");
+            const double over = level[best] - expected;
+            INFO (fs << " Hz: " << hz << " Hz reads " << over << " dB above the average power");
+            CHECK (over > 0.0);
+            CHECK (over < (hz >= 5000.0 ? 1.5 : 3.5));
         }
     }
 }

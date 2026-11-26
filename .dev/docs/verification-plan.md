@@ -45,7 +45,7 @@ Prove the analyzer is fed exactly what SANE receives.
 | ☑ T3 | stems late by d = 1 and 3 samples | residual = band average of exactly 2·(1 − ρ_d·cos ωd), ρ_d the window's autocorrelation; with ρ_d = 1 this is (2·\|sin(π·f·d/fs)\|)² | 0.3 dB where above −50 dB |
 | ☑ T4 | the same delays | phase = angle of the band's sum of e^(−jωd), at every point from 50 Hz to 10 kHz | 1° |
 | ☑ T5 | a tone exactly on a bin (150 Hz, 1, 5, 15 kHz) | every point: the band mean of A² in its bin and A²/4 in each neighbour (Hann); points the tone doesn't reach read below −100 dB | 0.05 dB |
-| ☑ T6 | white noise in both inputs | absolute display flat | exploratory: **not flat** (below) |
+| ☑ T6 | white noise in both inputs | absolute display flat | **not flat, by design** (below): now guards the documented bias, +0 to +3.5 dB (+0 to +1.5 dB above 5 kHz) |
 | ☐ T7 | a mask "separator" in the test: leaky, time-varying masks | the known deficit | deferred (below) |
 
 **How the tests work** (`tests/test_SpectrumAccuracy.cpp`): the expected values model the spec completely, including the Hann window's own smoothing. A windowed bin of a stationary signal measures its power spectrum weighted by the window's kernel |W(ν)|², which the test computes by direct DTFT of the window, not with the FFT code. Without that, the −12 dB notch "failed" by 0.4 dB: the window smooths a feature that narrow. The noise-driven cases need about 8 s of signal per rate to average out. That takes 10 s in Release but minutes in Debug, so they're hidden (`[.accuracy]`) and run in Release after analysis changes (see `CLAUDE.md`).
@@ -53,8 +53,8 @@ Prove the analyzer is fed exactly what SANE receives.
 **Results (2026-11-26):** T1–T5 pass at 44.1, 48, 96 and 192 kHz: 12,517 checks.
 - **The analysis matches its spec.** Deltas, residuals, phase and banded tone levels are exact to within the tolerances above, at every display point, once the window is modelled.
 - **Resolution (by design):** each bin sees about ±2 bins (±23 Hz at 48 kHz) through the Hann window. Features that narrow are smoothed: the −12 dB, Q 2 cut at 200 Hz reads about 0.4 dB shallower than the filter itself. Documented in `metrics.md`.
-- **T6, a real bias in the absolute display:** white noise reads +1.5 to +2.8 dB high below 1 kHz and +0.4 to +0.9 dB above 5 kHz, at every rate. Noisy content is drawn tilted by about 2 dB. The cause is the ballistics: dB-domain smoothing with a fast attack and a slow release follows the peaks of a fluctuating level, and narrow low bands (few bins) fluctuate more than wide high ones. Deltas aren't affected when both inputs fluctuate alike (T1–T4 pass). **Decision for the user:** keep it (a peak-reading display, documented), or smooth power instead of dB, or with symmetric time constants, which would read the true level.
-- **T7, deferred:** a mask separator with time-varying masks needs overlap-add resynthesis, whose output has no exact closed-form spectrum, so it can't be a known-answer test at this precision. A fixed mask is a filter, which T2 covers. Time-varying behaviour (ballistics) belongs with the T6 decision.
+- **T6, a real bias in the absolute display:** white noise reads +1.5 to +2.8 dB high below 1 kHz and +0.4 to +0.9 dB above 5 kHz, at every rate. Noisy content is drawn tilted by about 2 dB. The cause is the ballistics: dB-domain smoothing with a fast attack and a slow release follows the peaks of a fluctuating level, and narrow low bands (few bins) fluctuate more than wide high ones. Deltas aren't affected when both inputs fluctuate alike (T1–T4 pass). **Decided (2026-11-26): keep it.** SANE's display is peak-reading by design, documented in `metrics.md` and, in plain words, in the user manual. T6 now checks the bias stays within its documented size.
+- **T7, deferred:** a mask separator with time-varying masks needs overlap-add resynthesis, whose output has no exact closed-form spectrum, so it can't be a known-answer test at this precision. A fixed mask is a filter, which T2 covers. Time-varying behaviour (ballistics) is covered by the T6 decision.
 
 ## Later
 
@@ -68,4 +68,4 @@ Prove the analyzer is fed exactly what SANE receives.
 
 ## Order
 
-1a + 1b, Part 2 and 1c + 1d are done (the T6 decision is open). Next: the later items. After each step: unit tests, the Release accuracy tests, `plugin_check.py` and both render checks.
+1a + 1b, Part 2 and 1c + 1d are done, and T6 is decided. Next: the later items. After each step: unit tests, the Release accuracy tests, `plugin_check.py` and both render checks.
