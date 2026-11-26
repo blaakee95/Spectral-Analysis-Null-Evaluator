@@ -11,6 +11,8 @@ cmake --preset vs                                              # once, or after 
 cmake --build --preset vs-release --target SANE-vst3 sane_analyze  # plugin (Release: the build REAPER uses) + analysis tool
 cmake --build --preset vs-debug --target sane_tests                # unit tests
 ./build/vs/tests/Debug/sane_tests.exe                              # run them (Catch2)
+cmake --build --preset vs-release --target sane_tests              # known-answer accuracy tests: Release only (hidden, too slow in Debug)
+./build/vs/tests/Release/sane_tests.exe "[accuracy]"
 ```
 
 Debug and Release plugin builds deploy to the same place, so a Debug `SANE-vst3` build replaces the Release one in REAPER. That's fine for debugging with breakpoints, but rebuild Release afterwards, because Debug captures are about 25x slower.
@@ -33,7 +35,7 @@ SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/te
 SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/test-audio/hangar-18/Hangar 18.rpp"
 ```
 
-- Run the unit tests after any change, and the render check after any change to the plugin or to analysis code. It must print `RESULT: PASS`. The expected figures and what they mean are in `.dev/docs/dev-environment.md` ("Test songs").
+- Run the unit tests after any change, and the render check after any change to the plugin or to analysis code. After any change to analysis code (`source/dsp/analysis/`), also run the Release `[accuracy]` tests (see `.dev/docs/verification-plan.md`). It must print `RESULT: PASS`. The expected figures and what they mean are in `.dev/docs/dev-environment.md` ("Test songs").
 - After changes to the plugin class (`source/SANE.*`), its parameters, buses, state or editor lifetime, also run `python scripts/plugin_check.py` (pluginval at strictness 10 plus Steinberg's VST3 validator; no REAPER needed). It must print `RESULT: PASS`. See `.dev/docs/dev-environment.md`.
 - Never pass `--save-baseline` to make a failing check pass. Explain what moved and why, and let the user decide.
 - `local/test-audio/` is backed up only as a zip on the user's cloud drive (`scripts/backup_test_audio.py`). After saving a baseline or changing a test project, remind the user to run `backup_test_audio.py create` (with `SANE_REAPER` set, so REAPER's settings go in too) and upload the new zip. The same applies after changing REAPER's settings.

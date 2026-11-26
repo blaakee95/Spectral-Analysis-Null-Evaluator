@@ -13,6 +13,7 @@ add_executable(sane_tests
     test_NullResidual.cpp
     test_NullSummary.cpp
     test_PhaseAnalysis.cpp
+    test_SpectrumAccuracy.cpp
     test_SpectrumAnalyzer.cpp
     test_TransientAnalyzer.cpp
     test_OutputGuard.cpp)

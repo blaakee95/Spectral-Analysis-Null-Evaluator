@@ -51,4 +51,61 @@ inline std::vector<float> delayed (const std::vector<float>& x, std::size_t samp
         out[i] = x[i - samples];
     return out;
 }
+
+/** A biquad filter from the RBJ Audio EQ Cookbook, with its exact frequency response, so tests can
+    check the display against the analytic answer. Coefficients normalised by a0. */
+struct Biquad
+{
+    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
+
+    static Biquad peaking (double freqHz, double gainDb, double q, double sampleRate)
+    {
+        const double a = std::pow (10.0, gainDb / 40.0);
+        const double w0 = 2.0 * kPi * freqHz / sampleRate;
+        const double alpha = std::sin (w0) / (2.0 * q);
+        const double a0 = 1.0 + alpha / a;
+        return { (1.0 + alpha * a) / a0, -2.0 * std::cos (w0) / a0, (1.0 - alpha * a) / a0, -2.0 * std::cos (w0) / a0, (1.0 - alpha / a) / a0 };
+    }
+
+    /** High shelf with slope S = 1. */
+    static Biquad highShelf (double freqHz, double gainDb, double sampleRate)
+    {
+        const double a = std::pow (10.0, gainDb / 40.0);
+        const double w0 = 2.0 * kPi * freqHz / sampleRate;
+        const double c = std::cos (w0);
+        const double alpha = std::sin (w0) / 2.0 * std::sqrt (2.0); // S = 1
+        const double sa = 2.0 * std::sqrt (a) * alpha;
+        const double a0 = (a + 1.0) - (a - 1.0) * c + sa;
+        return { a * ((a + 1.0) + (a - 1.0) * c + sa) / a0, -2.0 * a * ((a - 1.0) + (a + 1.0) * c) / a0,
+                 a * ((a + 1.0) + (a - 1.0) * c - sa) / a0, 2.0 * ((a - 1.0) - (a + 1.0) * c) / a0,
+                 ((a + 1.0) - (a - 1.0) * c - sa) / a0 };
+    }
+
+    /** Filters x (direct form I, in double). */
+    std::vector<float> apply (const std::vector<float>& x) const
+    {
+        std::vector<float> out (x.size());
+        double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            const double y = b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1;
+            x1 = x[i];
+            y2 = y1;
+            y1 = y;
+            out[i] = static_cast<float> (y);
+        }
+        return out;
+    }
+
+    /** |H|^2 at freqHz, from the transfer function. */
+    double powerResponse (double freqHz, double sampleRate) const
+    {
+        const double w = 2.0 * kPi * freqHz / sampleRate;
+        const double cr1 = std::cos (w), ci1 = -std::sin (w), cr2 = std::cos (2.0 * w), ci2 = -std::sin (2.0 * w);
+        const double nr = b0 + b1 * cr1 + b2 * cr2, ni = b1 * ci1 + b2 * ci2;
+        const double dr = 1.0 + a1 * cr1 + a2 * cr2, di = a1 * ci1 + a2 * ci2;
+        return (nr * nr + ni * ni) / (dr * dr + di * di);
+    }
+};
 } // namespace sane::test

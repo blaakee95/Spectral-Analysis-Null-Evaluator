@@ -31,8 +31,10 @@ Shows *where in frequency* the stem sum and the reference differ. Both inputs ar
 
 - **STFT:** Hann window, 75% overlap. The FFT size scales with the sample rate so the resolution stays the same: 4096 points at 44.1/48 kHz, 8192 at 88.2/96 kHz, 16384 at 176.4/192 kHz (the power of two nearest to 4096 × rate / 48 kHz). That keeps about 11 Hz per bin and 43–47 frames per second at every rate.
 - **Calibration:** a full-scale sine reads 0 dBFS in the FFT bin at its frequency.
-- **Banding:** 256 log-spaced points from 20 Hz to 20 kHz. Each point is the mean power over 1/6 octave around it (interpolated between bins where the band is narrower than one bin). Averaging spreads a pure tone's power across the band, so tones read lower than 0 dBFS, more so at high frequencies. Both signals are banded identically, so the delta between them is unaffected.
+- **Banding:** 256 log-spaced points from 20 Hz to 20 kHz. Each point is the mean power of the bins whose frequencies lie within 1/6 octave around it (f·2^(−1/12) to f·2^(1/12), clipped at Nyquist). Where fewer than two bins lie inside (below about 200 Hz), the power is interpolated linearly between the two bins either side of the point's frequency. Averaging spreads a pure tone's power across the band, so tones read lower than 0 dBFS, more so at high frequencies. Both signals are banded identically, so the delta between them is unaffected.
 - **Ballistics:** per point, in dB: attack 10 ms, release 300 ms (one-pole, `coeff = 1 - exp(-hop / tau)`).
+- **Resolution:** through the Hann window each bin sees about ±2 bins (±23 Hz at 48 kHz), so features narrower than that are smoothed. A −12 dB, Q 2 cut at 200 Hz reads about 0.4 dB shallower than the filter.
+- **Known bias (absolute levels):** the dB-domain ballistics follow the peaks of a fluctuating level, so noise-like content reads high, more in narrow bands: white noise reads +1.5 to +2.8 dB high below 1 kHz and +0.4 to +0.9 dB above 5 kHz. Deltas between two signals that fluctuate alike are unaffected. Measured by `tests/test_SpectrumAccuracy.cpp` (T6); see `verification-plan.md`.
 - **Floor:** -120 dBFS.
 
 Two deltas are shown, selected by the *Level / Residual* switch:
