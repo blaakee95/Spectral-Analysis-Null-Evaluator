@@ -1,6 +1,7 @@
 #include "SANE.h"
 #include "IPlug_include_in_plug_src.h"
 
+#include "dsp/analysis/InputTap.h"
 #include "dsp/safety/OutputGuard.h"
 
 #if IPLUG_EDITOR
@@ -142,41 +143,22 @@ void SANE::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
   // Analysis tap: mid (mono) of each input, read before the outputs are written in case
   // the host processes in place. The reference (sidechain) bus starts after the largest
   // possible main bus, so a mono main input leaves channel 1 unconnected.
-  const int refOffset = MaxNChannelsForBus(ERoute::kInput, 0);
-  const int maxIn = MaxNChannels(ERoute::kInput);
-
-  int stemsChans[2] = {-1, -1}, nStems = 0;
-  int refChans[2] = {-1, -1}, nRef = 0;
-  for (int c = 0; c < maxIn; c++)
-  {
-    if (!IsChannelConnected(ERoute::kInput, c))
-      continue;
-    if (c < refOffset && nStems < 2)
-      stemsChans[nStems++] = c;
-    else if (c >= refOffset && nRef < 2)
-      refChans[nRef++] = c;
-  }
-  const bool refPresent = nRef > 0;
-  const float stemsScale = nStems > 0 ? 1.f / static_cast<float>(nStems) : 0.f;
-  const float refScale = nRef > 0 ? 1.f / static_cast<float>(nRef) : 0.f;
+  const auto channels = sane::analysis::selectTapChannels(MaxNChannels(ERoute::kInput), MaxNChannelsForBus(ERoute::kInput, 0),
+                                                          [this](int c) { return IsChannelConnected(ERoute::kInput, c); });
   const double blockSongPos = GetTransportIsRunning() && GetSamplePos() >= 0.0 ? GetSamplePos() : -1.0;
 
-  for (int s = 0; s < nFrames; s++)
+  for (int s = 0; s < nFrames;)
   {
     if (mPendingCount == 0)
       mPendingPacket.songSamplePos = blockSongPos >= 0.0 ? blockSongPos + s : -1.0;
 
-    float stems = 0.f, ref = 0.f;
-    for (int i = 0; i < nStems; i++)
-      stems += static_cast<float>(inputs[stemsChans[i]][s]);
-    for (int i = 0; i < nRef; i++)
-      ref += static_cast<float>(inputs[refChans[i]][s]);
-
-    mPendingPacket.stems[mPendingCount] = stems * stemsScale;
-    mPendingPacket.ref[mPendingCount] = ref * refScale;
-    if (++mPendingCount == AnalysisPacket::kSize)
+    const int n = std::min(nFrames - s, AnalysisPacket::kSize - mPendingCount);
+    sane::analysis::downmixTap(inputs, channels, s, n, mPendingPacket.stems + mPendingCount, mPendingPacket.ref + mPendingCount);
+    mPendingCount += n;
+    s += n;
+    if (mPendingCount == AnalysisPacket::kSize)
     {
-      mPendingPacket.refPresent = refPresent;
+      mPendingPacket.refPresent = channels.refPresent();
       mAnalysisQueue.Push(mPendingPacket); // dropped if the UI side has fallen behind
       mPendingCount = 0;
     }

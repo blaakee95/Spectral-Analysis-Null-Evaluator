@@ -27,7 +27,7 @@ One line above every view with the broadband figures, so a problem that affects 
 `sane_analyze` reports the same figures over the whole file as "Best-fit gain" and "Null after gain" (computed by the same code), so the readout and `render_check.py` agree.
 
 ### Spectral delta (`dsp/analysis/SpectrumAnalyzer`)
-Shows *where in frequency* the stem sum and the reference differ. Both inputs are downmixed to mid, `(L + R) / 2`, on the audio thread and analysed on the main thread, so the audio path is unaffected.
+Shows *where in frequency* the stem sum and the reference differ. Both inputs are downmixed to mid, `(L + R) / 2`, on the audio thread and analysed on the main thread, so the audio path is unaffected. The tap (`dsp/analysis/InputTap`) takes the first two connected channels of the main bus as the stems and of the sidechain bus as the reference; a side with one channel passes it at full level, and a missing sidechain gives silence and the "No reference connected" notice. Mid can't see differences that exist only between left and right (anti-phase content cancels).
 
 - **STFT:** Hann window, 75% overlap. The FFT size scales with the sample rate so the resolution stays the same: 4096 points at 44.1/48 kHz, 8192 at 88.2/96 kHz, 16384 at 176.4/192 kHz (the power of two nearest to 4096 × rate / 48 kHz). That keeps about 11 Hz per bin and 43–47 frames per second at every rate.
 - **Calibration:** a full-scale sine reads 0 dBFS in the FFT bin at its frequency.

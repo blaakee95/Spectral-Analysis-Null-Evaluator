@@ -8,6 +8,7 @@ add_executable(sane_tests
     test_Capture.cpp
     test_ColorMaps.cpp
     test_Fft.cpp
+    test_InputTap.cpp
     test_NullReport.cpp
     test_NullResidual.cpp
     test_NullSummary.cpp

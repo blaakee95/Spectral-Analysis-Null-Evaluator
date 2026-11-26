@@ -73,6 +73,7 @@ if(SANE_BUILD_PLUGIN)
         SOURCES
             source/SANE.cpp
             source/SANE.h
+            source/dsp/analysis/InputTap.h
             source/ui/CaptureBarControl.h
             source/ui/CaptureView.h
             source/ui/ColorMaps.h
