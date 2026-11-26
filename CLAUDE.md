@@ -39,7 +39,7 @@ SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/te
 - After changes to the plugin class (`source/SANE.*`), its parameters, buses, state or editor lifetime, also run `python scripts/plugin_check.py` (pluginval at strictness 10 plus Steinberg's VST3 validator; no REAPER needed). It must print `RESULT: PASS`. See `.dev/docs/dev-environment.md`.
 - Never pass `--save-baseline` to make a failing check pass. Explain what moved and why, and let the user decide.
 - `local/test-audio/` is backed up only as a zip on the user's cloud drive (`scripts/backup_test_audio.py`). After saving a baseline or changing a test project, remind the user to run `backup_test_audio.py create` (with `SANE_REAPER` set, so REAPER's settings go in too) and upload the new zip. The same applies after changing REAPER's settings.
-- You can't see the editor. For UI changes, say what the user should look at in REAPER instead of claiming it works.
+- You can't see the editor. For UI changes, say what the user should look at in REAPER instead of claiming it works. The calibration project (`python scripts/make_calibration_project.py`, then `local/test-audio/calibration/Calibration.rpp`) has a known answer per section, listed in its `expected.md`: point the user at the sections the change affects.
 - Captures (`dsp/analysis/Capture`) live in memory only, so agents can't inspect a user's capture. Capture logic is covered by `tests/test_Capture.cpp`. The render check and `sane_analyze` are the deterministic offline equivalent.
 
 ## Gotchas

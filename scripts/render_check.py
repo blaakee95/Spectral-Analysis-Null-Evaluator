@@ -168,20 +168,24 @@ def find_routing(project):
 
 
 def write_variants(project, out_dir):
-    tracks, bus, bypass_line, ref = find_routing(project)
+    # Project-wide settings first: set_project_value inserts lines a project lacks (a generated one
+    # may have no RENDER_* lines), which would move every track and the BYPASS line found below.
+    base = project.copy()
+    base.absolute_media()
+    base.set_project_value("RENDER_FILE", f'"{out_dir}"')
+    base.set_project_value("RENDER_PATTERN", "render")
+    base.set_project_value("RENDER_STEMS", "0")  # master mix
+    base.set_project_value("RENDER_ADDTOPROJ", "0")
+    base.set_project_value("RENDER_DITHER", "0")
+    base.set_project_value("RENDER_FMT", "0 2 0")  # stereo
+    base.set_project_value("RENDER_RANGE", "1 0 0 0 1000")  # whole project, 1 s tail
+    tracks, bus, bypass_line, ref = find_routing(base)
     var_dir = out_dir / "_variants"
     var_dir.mkdir(parents=True, exist_ok=True)
     paths = {}
     for name in VARIANTS:
-        p = project.copy()
-        p.absolute_media()
-        p.set_project_value("RENDER_FILE", f'"{out_dir}"')
-        p.set_project_value("RENDER_PATTERN", name)
-        p.set_project_value("RENDER_STEMS", "0")  # master mix
-        p.set_project_value("RENDER_ADDTOPROJ", "0")
-        p.set_project_value("RENDER_DITHER", "0")
-        p.set_project_value("RENDER_FMT", "0 2 0")  # stereo
-        p.set_project_value("RENDER_RANGE", "1 0 0 0 1000")  # whole project, 1 s tail
+        p = base.copy()
+        p.set_project_value("RENDER_PATTERN", name)  # replaces the line above: nothing moves
         if name in ("sane", "bypass"):
             p.set_track_value(tracks[ref], "MAINSEND", "0 0")
             p.set_track_value(tracks[bus], "MAINSEND", "1 0")

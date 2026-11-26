@@ -31,6 +31,7 @@ tests/                Catch2 tests; test signals are generated in code
 tools/                sane_analyze: offline null/passthrough checks on rendered WAVs, tap and frame dumps
 scripts/              render_check.py: headless REAPER render checks; plugin_check.py: pluginval + VST3 validator;
                       reference_check.py: numpy reimplementation of the analysis, compared frame by frame;
+                      make_calibration_project.py: synthetic REAPER project with known answers;
                       backup_test_audio.py: zip/restore the test songs
 external/iPlug2/      iPlug2 framework (git submodule, pinned)
 docs/                 user-facing: manual.md (setup, reading the views)

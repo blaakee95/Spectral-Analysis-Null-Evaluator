@@ -209,6 +209,27 @@ Love Come Down is the standard check: run it after every plugin or analysis chan
 
 If a change moves any of these, find out why before accepting a new baseline.
 
+### Calibration project
+
+A third project, made of synthetic audio with a known answer in each section, for checking the views by eye after UI changes. It isn't a song and has no baseline: it's generated, so there's nothing to back up.
+
+```bat
+python scripts\make_calibration_project.py
+```
+
+That writes `local/test-audio/calibration/Calibration.rpp`, its audio, and `expected.md` (also in the project's notes, *View → Project notes*). It's laid out like the test songs (a Reference track into SANE's sidechain, SANE on a STEM SUM folder), so `render_check.py` runs on it too. Each section is a named region of 12 s of pink noise (or hits) with one known change in the stems:
+
+1. Matched
+2. +6 dB bell at 1 kHz
+3. −3 dB level
+4. Stems late by 10 samples
+5. Polarity flipped
+6. Highs missing above 11 kHz (a zero-phase mask, like a separator that stops there)
+7. A missing 440 Hz tone
+8. Softened attacks (the stems' hits fade in over 20 ms)
+
+`expected.md` says what each view and the summary line should show in each section, with the numbers SANE actually produces for it (checked from `sane_analyze frames` and `sane_analyze null` on each section). After a UI change, play it through, or take a Snapshot per section, and compare.
+
 ### Automated render checks
 
 `scripts/render_check.py` renders a test project headlessly with REAPER's command line and checks the result. It needs only the Python standard library.
