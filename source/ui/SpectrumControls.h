@@ -86,62 +86,22 @@ inline void drawFreqGrid(IGraphics& g, const IRECT& plot, float labelBottom)
 }
 
 /** Fills between a stems curve and a reference curve: red where the stems are louder, blue where
-    quieter (per analysis::levelDeltaDb, so gated points draw nothing). Each colour is one path of
-    quads; a segment whose delta changes sign is split at the crossing.
+    quieter. Each colour is one path of the polygons from ui::forEachBandPolygon (tested there).
     x(i): position of point i. stems(i), ref(i): levels in dB. y(dB): vertical position. */
 template <typename X, typename S, typename R, typename Y>
 void fillDeltaBand(IGraphics& g, std::size_t count, X x, S stems, R ref, Y y)
 {
-  for (int pass = 0; pass < 2; pass++)
+  for (const bool louder : {true, false})
   {
-    const bool louder = pass == 0;
     bool any = false;
     g.PathClear();
-    for (std::size_t i = 0; i + 1 < count; i++)
-    {
-      const float r0 = ref(i), r1 = ref(i + 1);
-      const float d0 = analysis::levelDeltaDb(stems(i), r0);
-      const float d1 = analysis::levelDeltaDb(stems(i + 1), r1);
-      // Gated points draw no band: use the reference line for the stems there.
-      const float s0 = d0 == 0.f ? r0 : stems(i);
-      const float s1 = d1 == 0.f ? r1 : stems(i + 1);
-      const float x0 = x(i), x1 = x(i + 1);
-
-      const bool in0 = louder ? d0 > 0.f : d0 < 0.f;
-      const bool in1 = louder ? d1 > 0.f : d1 < 0.f;
-      if (!in0 && !in1)
-        continue;
+    ui::forEachBandPolygon(count, x, stems, ref, y, louder, [&](const ui::BandPoint* p, int n) {
+      g.PathMoveTo(p[0].x, p[0].y);
+      for (int k = 1; k < n; k++)
+        g.PathLineTo(p[k].x, p[k].y);
+      g.PathClose();
       any = true;
-
-      if (in0 && in1)
-      {
-        g.PathMoveTo(x0, y(r0));
-        g.PathLineTo(x0, y(s0));
-        g.PathLineTo(x1, y(s1));
-        g.PathLineTo(x1, y(r1));
-        g.PathClose();
-      }
-      else
-      {
-        // Crossing at t along the segment, where the delta passes through zero.
-        const float t = d0 / (d0 - d1);
-        const float xc = x0 + (x1 - x0) * t;
-        const float yc = y(r0 + (r1 - r0) * t);
-        if (in0)
-        {
-          g.PathMoveTo(x0, y(r0));
-          g.PathLineTo(x0, y(s0));
-          g.PathLineTo(xc, yc);
-        }
-        else
-        {
-          g.PathMoveTo(xc, yc);
-          g.PathLineTo(x1, y(s1));
-          g.PathLineTo(x1, y(r1));
-        }
-        g.PathClose();
-      }
-    }
+    });
     if (any)
       g.PathFill(toIColor(louder ? palette::bandLouder : palette::bandQuieter));
   }
