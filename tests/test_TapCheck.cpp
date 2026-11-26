@@ -51,9 +51,9 @@ TEST_CASE ("Tap dump: what the writer writes, the reader reads", "[tools][tap]")
     {
         testhooks::TapDumpWriter w;
         REQUIRE (w.open (path, kPacket));
-        w.writePacket (1024.0, true, a.data(), b.data());
+        w.writePacket (1024.0, true, 0, a.data(), b.data());
         w.writeDrops (3);
-        w.writePacket (-1.0, false, b.data(), a.data());
+        w.writePacket (-1.0, false, 7, b.data(), a.data());
         w.writeDrops (3); // unchanged: not written again
         w.writeDrops (5);
     }
@@ -68,6 +68,7 @@ TEST_CASE ("Tap dump: what the writer writes, the reader reads", "[tools][tap]")
     CHECK (d.packets[0].ref == b);
     CHECK (d.packets[1].songSamplePos == -1.0);
     CHECK_FALSE (d.packets[1].refPresent);
+    CHECK (d.packets[1].droppedBefore == 7);
     CHECK (d.drops == 5);
     CHECK_FALSE (d.truncated);
 
@@ -103,12 +104,28 @@ TEST_CASE ("Tap check: the plugin's packets match the renders they came from", "
     SECTION ("dropped packets lower the coverage but not the match")
     {
         dump.packets.erase (dump.packets.begin() + 10, dump.packets.begin() + 30); // half of them
+        dump.packets[10].droppedBefore = 20;                                      // marked on the next packet
         dump.drops = 20;
         const auto r = tools::checkTap (dump, stems, ref, 1e-6);
         CHECK (r.mismatched == 0);
+        CHECK (r.markedDrops == 20);
+        CHECK (r.gapMismatches == 0);
         CHECK (r.coverage == 0.5);
         CHECK (r.passed (0.5));
         CHECK_FALSE (r.passed (0.9));
+    }
+    SECTION ("a gap mark that disagrees with the song positions is caught")
+    {
+        dump.packets.erase (dump.packets.begin() + 10, dump.packets.begin() + 13);
+        dump.packets[10].droppedBefore = 2; // 3 were dropped
+        const auto r = tools::checkTap (dump, stems, ref, 1e-6);
+        CHECK (r.gapMismatches == 1);
+        CHECK_FALSE (r.passed (0.5));
+    }
+    SECTION ("an unmarked gap is caught")
+    {
+        dump.packets.erase (dump.packets.begin() + 10);
+        CHECK (tools::checkTap (dump, stems, ref, 1e-6).gapMismatches == 1);
     }
     SECTION ("a one-sample offset is caught")
     {

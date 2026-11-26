@@ -189,6 +189,48 @@ TEST_CASE ("An empty capture is harmless", "[capture]")
     CHECK (c.onsetIndexAt (0) == -1);
     CHECK (c.nextOnset (0) == -1);
     CHECK_FALSE (c.songTimeAt (0).has_value());
+    CHECK (c.gaps().empty());
+    CHECK (c.skippedSeconds() == 0.0);
+}
+
+TEST_CASE ("Capture gaps: dropped packets are marked where the audio skips", "[capture][gaps]")
+{
+    CaptureRing ring;
+    ring.prepare (kSampleRate, 1.0);
+    const std::vector<float> silence (kCapturePacketSize, 0.0f);
+    for (std::uint32_t p = 0; p < 20; ++p)
+    {
+        CapturePacketInfo info;
+        info.droppedBefore = p == 5 ? 3u : p == 12 ? 1u : 0u;
+        ring.push (silence.data(), silence.data(), info);
+    }
+
+    const CaptureAnalysis c (ring.snapshot());
+    REQUIRE (c.gaps().size() == 2);
+    CHECK (c.gaps()[0].sample == static_cast<long long> (5 * kCapturePacketSize));
+    CHECK (c.gaps()[0].droppedPackets == 3);
+    CHECK (c.gaps()[1].sample == static_cast<long long> (12 * kCapturePacketSize));
+    CHECK (c.gaps()[1].droppedPackets == 1);
+    CHECK (c.skippedSeconds() == Catch::Approx (4.0 * kCapturePacketSize / kSampleRate));
+}
+
+TEST_CASE ("Capture gaps: a gap before the oldest packet lies outside the snapshot", "[capture][gaps]")
+{
+    // A 1 s ring holds 173 packets at 44.1 kHz: push more, so the packet after a drop becomes the oldest.
+    CaptureRing ring;
+    ring.prepare (kSampleRate, 1.0);
+    const std::size_t capacityPackets = ring.capacity() / kCapturePacketSize;
+    const std::vector<float> silence (kCapturePacketSize, 0.0f);
+    for (std::size_t p = 0; p < capacityPackets + 10; ++p)
+    {
+        CapturePacketInfo info;
+        info.droppedBefore = p == 10 ? 2u : 0u; // packet 10 ends up first in the snapshot
+        ring.push (silence.data(), silence.data(), info);
+    }
+    const auto snap = ring.snapshot();
+    REQUIRE (snap.packets.front().droppedBefore == 2);
+    const CaptureAnalysis c (snap);
+    CHECK (c.gaps().empty());
 }
 
 // Hidden (run with "[.bench]"): how long analysing a full 30 s capture takes on this machine.

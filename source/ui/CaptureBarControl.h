@@ -6,8 +6,9 @@
 //     Snapshot: [play/pause] [speed] [< hit] [hit >]  song time  [scrubber]
 // Only the user switches modes; the host's transport never does. Switching to Live keeps the
 // snapshot, and switching back shows it as it was left. Capture replaces the snapshot.
-// The scrubber shows the snapshot's reference level with hit ticks coloured by attack difference;
-// click or drag it to move the cursor. Icons are drawn as shapes, so no special glyphs are needed.
+// The scrubber shows the snapshot's reference level with hit ticks coloured by attack difference, and
+// an orange mark wherever the audio skips (packets dropped before analysis); click or drag it to move
+// the cursor. While live, a drop in the last few seconds replaces the hint with an orange notice. Icons are drawn as shapes, so no special glyphs are needed.
 
 #include "ui/CaptureView.h"
 #include "ui/SpectrumControls.h"
@@ -38,8 +39,10 @@ public:
   }
 
   /** Called by SANE whenever the capture state changes. `snapshot` is nullptr when none has been taken. */
-  void SetBarState(const CaptureViewState* snapshot, bool showSnapshot, bool playing, double speed, double bufferedSeconds, bool analyzing)
+  void SetBarState(const CaptureViewState* snapshot, bool showSnapshot, bool playing, double speed, double bufferedSeconds, bool analyzing,
+                   double recentSkippedSeconds)
   {
+    mRecentSkipped = recentSkippedSeconds;
     std::shared_ptr<const analysis::CaptureAnalysis> capture = snapshot ? snapshot->capture : nullptr;
     if (capture != mCapture)
       mOverviewWidth = -1; // rebuild the overview
@@ -122,6 +125,17 @@ public:
     {
       mPlayButton = mSpeedButton = mPrevButton = mNextButton = mScrubber = IRECT();
       char buf[220];
+      if (mRecentSkipped > 0.0)
+      {
+        // The main thread fell behind and audio never reached the analysis: say so, because the
+        // views and the capture buffer silently join the audio either side of the gap.
+        std::snprintf(buf, sizeof(buf), "Skipped %.1f s of audio just now (SANE was busy): the views and any capture have a gap there.",
+                      std::max(mRecentSkipped, 0.1));
+        IText warn = text;
+        warn.mFGColor = toIColor(palette::historyResidual);
+        g.DrawText(warn, buf, IRECT(x + 6.f, row.T, row.R, row.B));
+        return;
+      }
       if (mCapture)
       {
         char when[48];
@@ -216,6 +230,13 @@ private:
       g.DrawLine(toIColor(onsetColor(mCapture->onsets()[i].attackDeltaDb)), xp, s.B - 7.f, xp, s.B, nullptr, 1.5f);
     }
 
+    // Gaps: where packets were dropped, the audio either side is joined. Mark them full height.
+    for (const auto& gap : mCapture->gaps())
+    {
+      const float xp = s.L + s.W() * static_cast<float>(static_cast<double>(gap.sample) / n);
+      g.DrawLine(toIColor(palette::historyResidual), xp, s.T, xp, s.B, nullptr, 2.f);
+    }
+
     const float xc = s.L + s.W() * static_cast<float>(static_cast<double>(mCursor) / n);
     g.DrawLine(COLOR_WHITE, xc, s.T, xc, s.B, nullptr, 2.f);
   }
@@ -233,6 +254,7 @@ private:
   bool mPlaying = false;
   double mSpeed = 1.0;
   double mBuffered = 0.0;
+  double mRecentSkipped = 0.0; // seconds skipped in a recent drop, or 0
   bool mAnalyzing = false;
   bool mDragging = false;
 

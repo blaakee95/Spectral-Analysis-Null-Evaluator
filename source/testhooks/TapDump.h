@@ -6,9 +6,10 @@
 // can set an environment variable, so nothing here is host-specific. `sane_analyze tap` reads it.
 //
 // Format (little-endian, as written by x86/ARM):
-//   header  "SANETAP1" (8 bytes), uint32 packet size
+//   header  "SANETAP2" (8 bytes), uint32 packet size
 //   records one byte tag, then:
 //     'P' packet:  double songSamplePos (< 0: transport stopped or unknown), uint8 refPresent,
+//                  uint32 droppedBefore (packets dropped just before this one),
 //                  float stems[packet size], float ref[packet size]
 //     'D' drops:   uint32 packets dropped so far (the last one in the file is the total)
 
@@ -21,7 +22,7 @@
 
 namespace sane::testhooks
 {
-inline constexpr char kTapMagic[8] = { 'S', 'A', 'N', 'E', 'T', 'A', 'P', '1' };
+inline constexpr char kTapMagic[8] = { 'S', 'A', 'N', 'E', 'T', 'A', 'P', '2' };
 
 /** The value of SANE_TAP_DUMP, or "" when it isn't set. */
 inline std::string tapDumpPath()
@@ -71,7 +72,7 @@ public:
 
     bool isOpen() const noexcept { return file != nullptr; }
 
-    void writePacket (double songSamplePos, bool refPresent, const float* stems, const float* ref)
+    void writePacket (double songSamplePos, bool refPresent, std::uint32_t droppedBefore, const float* stems, const float* ref)
     {
         if (file == nullptr)
             return;
@@ -80,6 +81,7 @@ public:
         std::fwrite (&tag, 1, 1, file);
         std::fwrite (&songSamplePos, sizeof (songSamplePos), 1, file);
         std::fwrite (&present, 1, 1, file);
+        std::fwrite (&droppedBefore, sizeof (droppedBefore), 1, file);
         std::fwrite (stems, sizeof (float), size, file);
         std::fwrite (ref, sizeof (float), size, file);
     }
@@ -113,6 +115,7 @@ struct TapPacket
 {
     double songSamplePos = -1.0;
     bool refPresent = true;
+    std::uint32_t droppedBefore = 0;
     std::vector<float> stems, ref;
 };
 
@@ -157,6 +160,7 @@ inline bool readTapDump (const std::string& path, TapDump& out, std::string& err
             p.stems.resize (out.packetSize);
             p.ref.resize (out.packetSize);
             if (std::fread (&p.songSamplePos, sizeof (double), 1, f) != 1 || std::fread (&present, 1, 1, f) != 1
+                || std::fread (&p.droppedBefore, sizeof (p.droppedBefore), 1, f) != 1
                 || std::fread (p.stems.data(), sizeof (float), out.packetSize, f) != out.packetSize
                 || std::fread (p.ref.data(), sizeof (float), out.packetSize, f) != out.packetSize)
             {

@@ -138,11 +138,12 @@ Live views move fast. SANE always remembers the last 30 seconds, even with its w
 | **Play / Pause** | Plays through the snapshot |
 | **1x** | Playback speed: 1x, ½x or ¼x |
 | **◀ hit / hit ▶** | Jumps to the previous or next hit |
-| **Overview strip** | Click or drag to move through the snapshot. Gray shows the mix's level, and the ticks are hits, coloured like the transient markers |
+| **Overview strip** | Click or drag to move through the snapshot. Gray shows the mix's level, and the ticks are hits, coloured like the transient markers. An orange line marks a gap (see below) |
 
 In a snapshot, every view shows the moment under the cursor, and the time readout shows where it is in the song.
 
 **Things to know:**
+- **Gaps.** If your computer is very busy (or SANE's window is held up for a few seconds), SANE can miss a moment of audio. The bar then shows an orange "Skipped … of audio just now" for 10 seconds, and a snapshot that includes that moment marks it with an orange line in the overview and says "gaps" in the summary line. Around a gap, the views join the audio either side, so a click or jump there may not be in your music.
 - Only you switch between Live and Snapshot. Starting or stopping playback in your DAW doesn't, so you can play the song again while studying a snapshot.
 - Only **Capture** replaces the snapshot. There's one snapshot at a time.
 - Snapshots aren't saved with your project. Closing SANE, or changing the sample rate, discards one.
@@ -154,6 +155,7 @@ In a snapshot, every view shows the moment under the cursor, and the time readou
 | **No reference connected** | Route the original mix to SANE's sidechain input (see [Setting up](#setting-up)) |
 | **Reference input is silent** | The stems are playing but the mix isn't reaching SANE. Check the reference track is playing, unmuted, and sent to the sidechain |
 | **`--`** in the summary line | Nothing to compare yet. Play some audio |
+| **Skipped … of audio just now** (orange, in the capture bar) | SANE missed a moment of audio because the computer was busy. The views and any capture have a gap there. If it keeps happening, close other programs or raise your DAW's buffer size |
 | **The window doesn't open** | Your graphics driver doesn't support what SANE's window needs. Audio still passes through. Update the graphics driver |
 
 ## Troubleshooting

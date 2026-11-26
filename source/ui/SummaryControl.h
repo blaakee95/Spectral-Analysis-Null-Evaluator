@@ -25,6 +25,7 @@ struct SummaryMsg
 {
   analysis::NullSummary summary;
   double windowSeconds = 0.0; ///< the window's full length (live)
+  int gaps = 0;               ///< snapshot only: places where its audio skips
   int lagSamples = 0;         ///< from the latest DisplayFrame
   float correlation = 0.f;
   float sampleRate = 0.f;
@@ -57,6 +58,7 @@ public:
       const auto& c = *state->capture;
       mMsg.summary = c.nullSummary();
       mMsg.windowSeconds = c.seconds();
+      mMsg.gaps = static_cast<int>(c.gaps().size());
       const long long k = c.frameIndexAt(state->cursor);
       const auto* f = k >= 0 ? &c.frames()[static_cast<std::size_t>(k)] : nullptr;
       mMsg.lagSamples = f ? f->lagSamples : 0;
@@ -87,13 +89,19 @@ public:
     };
 
     // What the figures cover.
-    if (mCaptureMode)
+    if (mCaptureMode && mMsg.gaps > 0)
+    {
+      std::snprintf(buf, sizeof(buf), "Capture (%.1f s, %d gap%s):", s.seconds, mMsg.gaps, mMsg.gaps == 1 ? "" : "s");
+      segment(buf, palette::historyResidual);
+    }
+    else if (mCaptureMode)
       std::snprintf(buf, sizeof(buf), "Capture (%.1f s):", s.seconds);
     else if (s.seconds > 0.0 && s.seconds < mMsg.windowSeconds - 0.05)
       std::snprintf(buf, sizeof(buf), "Last %.1f s:", s.seconds);
     else
       std::snprintf(buf, sizeof(buf), "Last %.0f s:", mMsg.windowSeconds);
-    segment(buf);
+    if (!(mCaptureMode && mMsg.gaps > 0))
+      segment(buf);
 
     if (!mMsg.refPresent)
     {

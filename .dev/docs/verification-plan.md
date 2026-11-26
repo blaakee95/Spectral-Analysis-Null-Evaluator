@@ -58,7 +58,7 @@ Prove the analyzer is fed exactly what SANE receives.
 
 ## Later
 
-- ☐ **Show dropped packets in the UI.** The counter exists (1c), but users never see it. A short notice after a stall would tell them the views skipped some audio.
+- ☑ **Show dropped packets in the UI.** Each queued packet carries how many were dropped just before it. Live, the capture bar shows an orange "Skipped … of audio just now" for 10 s after a drop; a snapshot marks each gap in its overview and counts them in the summary line. Verified in the render checks: the tap dump records the marks, and every step between consecutive packets' song positions must equal (1 + dropped) packets. Both test songs: all marks exact (471 and 691 dropped packets marked, matching the counter; 71,600 steps, 0 wrong).
 - ☐ **Drawing geometry:** move value-to-y, point-to-x and the red/blue band construction into pure functions with unit tests.
 - ☐ **Hover readout** on the Spectrum view (frequency, reference dB, stems dB, delta), so users and developers can check the plot against known input.
 - ☐ **Independent numpy reference**, written from `metrics.md`, compared frame by frame with a `sane_analyze` frame dump.

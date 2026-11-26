@@ -80,6 +80,10 @@ CaptureAnalysis::CaptureAnalysis (CaptureSnapshot snapshot)
         pushed += kCapturePacketSize;
     }
 
+    for (std::size_t p = 1; p < snap.packets.size(); ++p)
+        if (snap.packets[p].droppedBefore > 0)
+            gapList.push_back ({ static_cast<long long> (p * kCapturePacketSize), snap.packets[p].droppedBefore });
+
     NullSummaryWindow window;
     window.prepare (snap.sampleRate, static_cast<double> (n) / snap.sampleRate);
     for (std::size_t p = 0; p < snap.packets.size(); ++p)
@@ -93,6 +97,16 @@ CaptureAnalysis::CaptureAnalysis (CaptureSnapshot snapshot)
     blockList.reserve (n / blockLen + 1);
     transients.push (snap.stems.data(), snap.ref.data(), n, [&] (const EnvelopeBlock& b) { blockList.push_back (b); },
                      [&] (const OnsetEvent& e) { onsetList.push_back (e); });
+}
+
+double CaptureAnalysis::skippedSeconds() const noexcept
+{
+    if (snap.sampleRate <= 0.0)
+        return 0.0;
+    double packets = 0.0;
+    for (const auto& g : gapList)
+        packets += g.droppedPackets;
+    return packets * static_cast<double> (kCapturePacketSize) / snap.sampleRate;
 }
 
 long long CaptureAnalysis::frameCentre (std::size_t index) const noexcept

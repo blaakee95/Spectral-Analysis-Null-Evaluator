@@ -110,13 +110,15 @@ private:
     float stems[kSize];
     float ref[kSize];
     bool refPresent;
-    double songSamplePos; // song position of stems[0]; < 0 when the transport is stopped or unknown
+    double songSamplePos;        // song position of stems[0]; < 0 when the transport is stopped or unknown
+    std::uint32_t droppedBefore; // packets dropped just before this one (the analysed audio skips here)
   };
 
   // Audio thread -> main thread. Packets are dropped (never waited on) if the queue is full; the
   // audio thread counts them, so a gap in the analysed audio is never silent.
   IPlugQueue<AnalysisPacket> mAnalysisQueue{512};
-  std::atomic<std::uint32_t> mDroppedPackets{0};
+  std::atomic<std::uint32_t> mDroppedPackets{0}; // total, for the test hook
+  std::uint32_t mDropsSincePush = 0;              // audio thread only: drops since the last queued packet
 #ifdef SANE_TEST_HOOKS
   // Test hook (main thread): every packet the analysis receives, when SANE_TAP_DUMP names a file.
   sane::testhooks::TapDumpWriter mTapDump;
@@ -138,6 +140,11 @@ private:
   int mLastLagSamples = 0;       // from the latest spectrum frame
   float mLastCorrelation = 0.f;
   bool mLastRefPresent = true;   // from the latest packet
+
+  // Dropped packets, for the capture bar's notice (main thread only).
+  double mRecentSkippedSeconds = 0.0; // audio skipped since the notice appeared
+  std::chrono::steady_clock::time_point mLastDrop{};
+  static constexpr double kDropNoticeSeconds = 10.0; // how long the notice stays after the last drop
   /** Sends the live summary to the readout. */
   void SendSummary();
 

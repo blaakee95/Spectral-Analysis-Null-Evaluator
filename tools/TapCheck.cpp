@@ -29,6 +29,20 @@ TapCheckResult checkTap (const testhooks::TapDump& dump, const AudioFile& stems,
     r.drops = dump.drops;
     r.truncated = dump.truncated;
 
+    // Gap marks against song positions.
+    for (std::size_t k = 0; k < dump.packets.size(); ++k)
+    {
+        const auto& p = dump.packets[k];
+        r.markedDrops += p.droppedBefore;
+        if (k == 0 || p.songSamplePos < 0.0 || dump.packets[k - 1].songSamplePos < 0.0)
+            continue;
+        const double step = p.songSamplePos - dump.packets[k - 1].songSamplePos;
+        const double expected = static_cast<double> (p.stems.size()) * (1.0 + p.droppedBefore);
+        ++r.gapsChecked;
+        if (std::abs (step - expected) > 0.5)
+            ++r.gapMismatches;
+    }
+
     const auto s = mid (stems), ref = mid (reference);
     const auto frames = static_cast<long long> (std::min (s.size(), ref.size()));
 
@@ -86,6 +100,9 @@ std::string formatTapCheck (const TapCheckResult& r, double tolerance, double mi
     out += buf;
     std::snprintf (buf, sizeof (buf), "  dropped before analysis: %u; without song position: %zu; outside the render: %zu; without reference: %zu%s\n",
                    r.drops, r.noPosition, r.outside, r.noReference, r.truncated ? "; dump truncated" : "");
+    out += buf;
+    std::snprintf (buf, sizeof (buf), "  gap marks: %llu dropped packets marked; %zu steps checked against song positions, %zu wrong\n",
+                   static_cast<unsigned long long> (r.markedDrops), r.gapsChecked, r.gapMismatches);
     out += buf;
     if (r.firstMismatchSample >= 0)
     {

@@ -162,8 +162,15 @@ void SANE::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
     if (mPendingCount == AnalysisPacket::kSize)
     {
       mPendingPacket.refPresent = channels.refPresent();
-      if (!mAnalysisQueue.Push(mPendingPacket)) // dropped if the UI side has fallen behind
+      mPendingPacket.droppedBefore = mDropsSincePush;
+      if (mAnalysisQueue.Push(mPendingPacket))
+        mDropsSincePush = 0;
+      else
+      {
+        // Dropped: the main thread has fallen behind. The next queued packet says how many are missing.
+        mDropsSincePush++;
         mDroppedPackets.fetch_add(1, std::memory_order_relaxed);
+      }
       mPendingCount = 0;
     }
   }
@@ -207,13 +214,22 @@ void SANE::OnIdle()
     sane::analysis::CapturePacketInfo info;
     info.songSamplePos = pk.songSamplePos;
     info.refPresent = pk.refPresent;
+    info.droppedBefore = pk.droppedBefore;
     mCaptureRing.push(pk.stems, pk.ref, info);
+    if (pk.droppedBefore > 0 && mCaptureRing.sampleRate() > 0.0)
+    {
+      const auto now = std::chrono::steady_clock::now();
+      if (std::chrono::duration<double>(now - mLastDrop).count() > kDropNoticeSeconds)
+        mRecentSkippedSeconds = 0.0; // a new episode
+      mRecentSkippedSeconds += pk.droppedBefore * static_cast<double>(AnalysisPacket::kSize) / mCaptureRing.sampleRate();
+      mLastDrop = now;
+    }
     // Without a sidechain the reference reads as silence: keep that out of the summary.
     if (pk.refPresent)
       mSummary.push(pk.stems, pk.ref, AnalysisPacket::kSize);
     mLastRefPresent = pk.refPresent;
 #ifdef SANE_TEST_HOOKS
-    mTapDump.writePacket(pk.songSamplePos, pk.refPresent, pk.stems, pk.ref);
+    mTapDump.writePacket(pk.songSamplePos, pk.refPresent, pk.droppedBefore, pk.stems, pk.ref);
     mTapDump.writeDrops(mDroppedPackets.load(std::memory_order_relaxed));
 #endif
   };
@@ -464,8 +480,11 @@ void SANE::UpdateCaptureViews()
   if (auto* bar = dynamic_cast<sane::ui::CaptureBarControl*>(pGraphics->GetControlWithTag(kCtrlTagCaptureBar)))
   {
     const double fs = mCaptureRing.sampleRate();
+    const bool recentDrop = mRecentSkippedSeconds > 0.0 &&
+                            std::chrono::duration<double>(std::chrono::steady_clock::now() - mLastDrop).count() <= kDropNoticeSeconds;
     bar->SetBarState(mCapture ? &state : nullptr, mShowSnapshot, mPlaying, mPlaySpeed,
-                     fs > 0.0 ? static_cast<double>(mCaptureRing.size()) / fs : 0.0, mPendingCapture.valid());
+                     fs > 0.0 ? static_cast<double>(mCaptureRing.size()) / fs : 0.0, mPendingCapture.valid(),
+                     recentDrop ? mRecentSkippedSeconds : 0.0);
   }
 #endif
 }

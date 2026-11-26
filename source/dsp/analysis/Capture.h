@@ -5,6 +5,7 @@
 #include "dsp/analysis/TransientAnalyzer.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -18,6 +19,14 @@ struct CapturePacketInfo
 {
     double songSamplePos = -1.0; ///< DAW song position of the packet's first sample; < 0 when the transport was stopped or unknown
     bool refPresent = true;
+    std::uint32_t droppedBefore = 0; ///< packets dropped (never analysed) just before this one: the audio has a gap here
+};
+
+/** A place where a snapshot's audio skips: packets were dropped before they reached the analysis. */
+struct CaptureGap
+{
+    long long sample = 0;             ///< sample index in the snapshot where the audio resumes
+    std::uint32_t droppedPackets = 0; ///< packets missing just before it (each kCapturePacketSize samples)
 };
 
 /** A frozen copy of the capture ring, oldest sample first. */
@@ -78,6 +87,13 @@ public:
     /** Broadband null summary over the whole snapshot (packets without a reference and silence skipped). */
     const NullSummary& nullSummary() const noexcept { return summary; }
 
+    /** Where the snapshot's audio skips because packets were dropped, in order. A gap before the first
+        packet isn't listed: it lies before the snapshot. */
+    const std::vector<CaptureGap>& gaps() const noexcept { return gapList; }
+
+    /** Seconds of audio missing from the snapshot, over all its gaps. */
+    double skippedSeconds() const noexcept;
+
     std::size_t hopSize() const noexcept { return hop; }
     std::size_t blockSize() const noexcept { return blockLen; }
 
@@ -108,6 +124,7 @@ private:
     std::vector<EnvelopeBlock> blockList;
     std::vector<OnsetEvent> onsetList;
     NullSummary summary;
+    std::vector<CaptureGap> gapList;
     std::size_t hop = 0, fftLen = 0, blockLen = 1;
 };
 } // namespace sane::analysis
