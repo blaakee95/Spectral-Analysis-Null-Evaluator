@@ -1,0 +1,108 @@
+#pragma once
+
+#include "dsp/analysis/SpectrumAnalyzer.h"
+#include "dsp/analysis/TransientAnalyzer.h"
+
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+namespace sane::analysis
+{
+/** Fixed packet size the capture ring is fed in (matches SANE's audio-thread packets). */
+inline constexpr std::size_t kCapturePacketSize = 256;
+
+/** Per-packet metadata kept alongside captured audio. */
+struct CapturePacketInfo
+{
+    double songSamplePos = -1.0; ///< DAW song position of the packet's first sample; < 0 when the transport was stopped or unknown
+    bool refPresent = true;
+};
+
+/** A frozen copy of the capture ring, oldest sample first. */
+struct CaptureSnapshot
+{
+    double sampleRate = 0.0;
+    std::vector<float> stems, ref;            ///< mid signals, equal length (a multiple of kCapturePacketSize)
+    std::vector<CapturePacketInfo> packets;   ///< one per kCapturePacketSize samples
+
+    std::size_t numSamples() const noexcept { return stems.size(); }
+};
+
+/** Rolling buffer of the last kSeconds of both mid signals, always recording, so a capture can be
+    frozen after the fact. Fed whole packets on the main thread. prepare() allocates; push doesn't. */
+class CaptureRing
+{
+public:
+    static constexpr double kSeconds = 30.0;
+
+    /** Allocates for `seconds` at `sampleRate` (rounded up to whole packets) and clears. */
+    void prepare (double sampleRate, double seconds = kSeconds);
+    void reset() noexcept;
+
+    /** Appends one packet of kCapturePacketSize samples of each signal. */
+    void push (const float* stems, const float* ref, const CapturePacketInfo& info) noexcept;
+
+    std::size_t capacity() const noexcept { return stemsBuf.size(); }
+    std::size_t size() const noexcept { return filledPackets * kCapturePacketSize; }
+    double sampleRate() const noexcept { return fs; }
+
+    /** Copies the buffered audio out, oldest first. Allocates. */
+    CaptureSnapshot snapshot() const;
+
+private:
+    double fs = 0.0;
+    std::vector<float> stemsBuf, refBuf;
+    std::vector<CapturePacketInfo> infoBuf;
+    std::size_t nextPacket = 0, filledPackets = 0;
+};
+
+/** Deterministic analysis of a snapshot: every spectrum frame, every 1 ms envelope block and every
+    onset, computed in one pass with the same analyzers as the live views. The same snapshot always
+    gives bit-identical results. Positions are sample indices into the snapshot. */
+class CaptureAnalysis
+{
+public:
+    explicit CaptureAnalysis (CaptureSnapshot snapshot);
+
+    double sampleRate() const noexcept { return snap.sampleRate; }
+    std::size_t numSamples() const noexcept { return snap.numSamples(); }
+    double seconds() const noexcept { return snap.sampleRate > 0.0 ? static_cast<double> (numSamples()) / snap.sampleRate : 0.0; }
+    const CaptureSnapshot& snapshot() const noexcept { return snap; }
+
+    const std::vector<DisplayFrame>& frames() const noexcept { return frameList; }
+    const std::vector<EnvelopeBlock>& blocks() const noexcept { return blockList; }
+    const std::vector<OnsetEvent>& onsets() const noexcept { return onsetList; }
+
+    std::size_t hopSize() const noexcept { return hop; }
+    std::size_t blockSize() const noexcept { return blockLen; }
+
+    /** Sample at the centre of frame `index`'s analysis window (can be negative for the first frames). */
+    long long frameCentre (std::size_t index) const noexcept;
+
+    /** Index of the frame whose window centre is nearest `sample`, or -1 if there are no frames. */
+    long long frameIndexAt (long long sample) const noexcept;
+
+    /** First sample of onset `index`. */
+    long long onsetSample (std::size_t index) const noexcept;
+
+    /** Nearest onset to `sample`, or -1 if there are none. */
+    int onsetIndexAt (long long sample) const noexcept;
+
+    /** First onset starting more than one block after `sample`, or -1. */
+    int nextOnset (long long sample) const noexcept;
+
+    /** Last onset starting more than one block before `sample`, or -1. */
+    int prevOnset (long long sample) const noexcept;
+
+    /** DAW song time (seconds) of `sample`, or nullopt where the transport was stopped or unknown. */
+    std::optional<double> songTimeAt (long long sample) const noexcept;
+
+private:
+    CaptureSnapshot snap;
+    std::vector<DisplayFrame> frameList;
+    std::vector<EnvelopeBlock> blockList;
+    std::vector<OnsetEvent> onsetList;
+    std::size_t hop = 0, fftLen = 0, blockLen = 1;
+};
+} // namespace sane::analysis

@@ -5,6 +5,7 @@ FetchContent_Declare(Catch2
 FetchContent_MakeAvailable(Catch2)
 
 add_executable(sane_tests
+    test_Capture.cpp
     test_ColorMaps.cpp
     test_Fft.cpp
     test_NullReport.cpp

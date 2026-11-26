@@ -4,10 +4,14 @@
 
 #if IPLUG_DSP
 #include "IPlugQueue.h"
+#include "dsp/analysis/Capture.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
 
 #include <atomic>
+#include <chrono>
+#include <future>
+#include <memory>
 #endif
 
 const int kNumPresets = 1;
@@ -42,6 +46,7 @@ enum ECtrlTags
   kCtrlTagTransient,
   kCtrlTagTransientHistory,
   kCtrlTagDeltaModeSwitch,
+  kCtrlTagCaptureBar,
   kNumCtrlTags
 };
 
@@ -74,6 +79,22 @@ private:
 #endif
 
 #if IPLUG_DSP
+  // Capture: freeze the last CaptureRing::kSeconds into a snapshot and step through it.
+  // Two modes, switched only by the user: Live shows live analysis, Snapshot shows the latest
+  // snapshot. The host's transport never changes either. Main thread only.
+  void CaptureNow();            // takes a new snapshot (analysed on a worker thread), then shows it
+  void SetSnapshotMode(bool on); // Live <-> Snapshot; the snapshot is kept either way
+  void DiscardSnapshot();        // only on a sample-rate change, when its positions no longer match
+  void TogglePlay();
+  void CycleSpeed();
+  void StepHit(int direction);       // -1 previous, +1 next
+  void SeekCapture(long long sample);
+  void ZoomCapture(int direction);   // +1 wider, -1 narrower
+  /** Sends the capture state (or live) to every view and the capture bar. */
+  void UpdateCaptureViews();
+#endif
+
+#if IPLUG_DSP
 
 private:
   /** Mono (mid) blocks of both inputs, sample-aligned, sent from the audio thread to OnIdle. */
@@ -83,6 +104,7 @@ private:
     float stems[kSize];
     float ref[kSize];
     bool refPresent;
+    double songSamplePos; // song position of stems[0]; < 0 when the transport is stopped or unknown
   };
 
   // Audio thread -> main thread. Packets are dropped (never waited on) if the queue is full.
@@ -98,5 +120,22 @@ private:
   sane::analysis::SpectrumAnalyzer mAnalyzer;
   sane::analysis::TransientAnalyzer mTransients;
   int mAnalyzerGeneration = -1;
+
+  // Capture (main thread only). The ring always records, even with the editor closed.
+  sane::analysis::CaptureRing mCaptureRing;
+  std::shared_ptr<const sane::analysis::CaptureAnalysis> mCapture; // the latest snapshot, kept in either mode
+  long long mCursor = 0;
+  bool mPlaying = false;
+  double mPlaySpeed = 1.0;
+  int mCaptureZoom = 5; // index into sane::ui::kCaptureZoomSeconds (2 s)
+  int mSelectedOnset = -1;
+  int mLiveBarTicks = 0; // throttles the capture bar's buffered-seconds refresh while live
+  bool mShowSnapshot = false; // the mode: false = Live, true = Snapshot (only with a snapshot)
+  std::future<std::shared_ptr<const sane::analysis::CaptureAnalysis>> mPendingCapture; // analysis in progress
+  bool mShowWhenReady = false;         // switch to Snapshot when the analysis finishes (unless the user went Live)
+  bool mDiscardPendingCapture = false; // the sample rate changed while it was running
+  void PollPendingCapture();
+  bool ShowingSnapshot() const { return mShowSnapshot && mCapture != nullptr; }
+  std::chrono::steady_clock::time_point mLastIdle = std::chrono::steady_clock::now();
 #endif
 };

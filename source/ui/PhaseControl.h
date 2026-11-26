@@ -11,7 +11,7 @@
 
 namespace sane::ui
 {
-class PhaseControl : public IControl
+class PhaseControl : public IControl, public ICaptureView
 {
 public:
   explicit PhaseControl(const IRECT& bounds)
@@ -24,8 +24,22 @@ public:
 
   void OnMsgFromDelegate(int msgTag, int dataSize, const void* pData) override
   {
+    if (mCaptureMode)
+      return; // showing a capture: ignore live frames
     if (detail::readFrame(msgTag, dataSize, pData, mFrame))
       SetDirty(false);
+  }
+
+  void SetCaptureView(const CaptureViewState* state) override
+  {
+    mCaptureMode = state != nullptr && state->capture != nullptr;
+    if (mCaptureMode)
+    {
+      const long long k = state->capture->frameIndexAt(state->cursor);
+      if (k >= 0)
+        mFrame = state->capture->frames()[static_cast<std::size_t>(k)];
+    }
+    SetDirty(false);
   }
 
   void Draw(IGraphics& g) override
@@ -33,8 +47,9 @@ public:
     using detail::kSpectrumPoints;
 
     g.FillRect(toIColor(palette::background), mRECT);
-    const IRECT readout = mRECT.GetFromTop(22.f);
-    const IRECT plot = mRECT.GetReducedFromTop(26.f).GetReducedFromLeft(34.f).GetReducedFromBottom(18.f).GetReducedFromRight(4.f);
+    const IRECT readout = mRECT.GetFromTop(20.f);
+    const IRECT legend = mRECT.GetFromTop(38.f).GetReducedFromTop(20.f);
+    const IRECT plot = mRECT.GetReducedFromTop(42.f).GetReducedFromLeft(34.f).GetReducedFromBottom(18.f).GetReducedFromRight(4.f);
 
     detail::drawFreqGrid(g, plot, mRECT.B);
     DrawPhaseGrid(g, plot);
@@ -61,6 +76,10 @@ public:
     }
 
     DrawReadout(g, readout, notice == nullptr);
+    g.DrawText(detail::labelText(EAlign::Near, EVAlign::Middle),
+               "Yellow: phase of the stems relative to the reference (fainter where less coherent).  "
+               "Flat at 0 = aligned,  at \xC2\xB1" "180 = polarity inverted,  sloping = time offset.",
+               legend.GetReducedFromLeft(34.f));
     detail::drawNotice(g, plot, notice);
   }
 
@@ -104,5 +123,6 @@ private:
   }
 
   analysis::DisplayFrame mFrame;
+  bool mCaptureMode = false;
 };
 } // namespace sane::ui

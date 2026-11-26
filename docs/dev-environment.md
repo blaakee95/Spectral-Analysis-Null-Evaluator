@@ -155,10 +155,15 @@ Accepted results (`baseline.json` in each folder):
 | Broadband null | −9.5 dB (almost all that level offset) | −28.9 dB |
 | Null with the level offset removed | −29.2 dB | −29.0 dB |
 | Null depth by band | flat, about −9.5 dB (the offset dominates) | −36 to −40 dB in the bass, getting worse with frequency to −16 dB at 16 kHz |
+| Polarity / phase | normal, 0° in every band | normal, 0° in every band |
+| Coherence | ≥ 0.999 up to 1 kHz, 0.935 at 16 kHz | ≥ 0.999 up to 1 kHz, 0.953 at 16 kHz |
+| Onsets in the reference | 1,764 | 196 |
+| Median attack difference / pre-echo (after gain) | +0.01 / +0.00 dB | +0.00 / +0.00 dB |
 
 What they show:
 
 - **Love Come Down's +2.5 dB offset is in its stem files.** The projects are routed identically and everything is at unity, and Hangar 18 shows no offset. Expect a uniform thin red band in SANE's level view for Love Come Down.
+- **Attacks survive in the sum.** Both songs' transients match the reference once the gain is removed (softest single hit: −1.2 dB in Love Come Down, −0.3 dB in Hangar 18). As `docs/metrics.md` explains, per-stem smearing cancels out in the stem sum, so this isn't evidence that individual stems are clean.
 - **Separation, not MP3, limits both nulls.** Once Love Come Down's offset is removed it nulls as deeply as the lossless Hangar 18 (about −29 dB). The MP3 codec noise sits below the separation residual.
 - **Hangar 18 is the cleaner test for the residual and frequency-dependent errors.** It has no level offset to see past, and its stems are lossless.
 - **Neither covers other sample rates.** Both are 44.1 kHz, so the 48 kHz-and-up paths are covered only by the unit tests (generated signals).
@@ -204,6 +209,26 @@ Close REAPER before rebuilding the plugin: a running REAPER locks `SANE.vst3`, a
 build\vs\Release\sane_analyze.exe identical a.wav b.wav
 build\vs\Release\sane_analyze.exe null stems.wav reference.wav [--json]
 ```
+
+### Captures: Live and Snapshot
+
+The live views move too fast to read individual hits. SANE always keeps the last 30 s of both signals in memory, even while its window is closed, and can freeze it into a **snapshot** you can step through. The bar at the bottom has a **Live | Snapshot** switch and a **Capture** button.
+
+1. Play the passage, then press **Capture**. The analysis runs in the background (the button says "Analyzing...", and the plugin stays responsive). Then SANE switches to **Snapshot**, with the cursor 1 s before the end.
+2. **Scrub:** click or drag in the bar's overview (gray: reference level; ticks: hits, colored by attack difference). Every tab shows the moment under the cursor.
+3. **Step hit by hit** with the hit buttons. The Transients tab centres on each hit and shows its numbers (attack difference, pre-echo, reference peak, song time).
+4. **Zoom** the Transients tab with the mouse wheel or its `-`/`+` buttons, from 30 s down to 50 ms. You can also click inside the view to move the cursor there.
+5. **Play** steps through the snapshot in real time, or at ½× or ¼×.
+6. **Live** shows live analysis again. The snapshot is kept: switch back to **Snapshot** and it returns exactly as you left it (cursor, zoom, selected hit).
+
+The rules are simple:
+- **Only you change the mode.** Starting or stopping the DAW never switches it and never discards the snapshot, so you can replay the song while studying a snapshot.
+- **Only Capture replaces the snapshot.** There is one snapshot, the latest. A capture taken while you're in Live is shown when it finishes, unless you switched to Live while it was analysing; then it's kept for when you switch.
+- **A sample-rate change** discards the snapshot, because its positions no longer match.
+
+A plugin can't pause the DAW (VST3, AU and AAX have no way to), so SANE deliberately ignores the transport for everything except the song-time readout, which works the same in every host.
+
+A snapshot is analysed in one deterministic pass, so the same audio always gives the same picture. Snapshots are kept in memory only, and closing the plugin discards one. Analysing 30 s takes about 0.4 s at 44.1 kHz in a Release build but about 9 s in a Debug build, so use Release for real listening. Song times come from the host's transport, and read as "capture 0:12.400" for audio recorded while it was stopped. Keyboard shortcuts aren't used: REAPER only forwards keys to plugin windows when *Send all keyboard input to plug-in* is on, so everything works through the buttons.
 
 ### Render, don't just listen
 

@@ -2,7 +2,7 @@
 
 An open-source (MIT) VST3 plugin for checking, and eventually correcting, stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they?
 
-Status: early development. The plugin passes audio through unchanged (behind an output safety guard) and compares the stems against the reference in three views: **Spectrum** (red where the stems are louder, blue where they're quieter, with a switch to the null residual), **Phase** (phase and coherence by frequency, plus offset and polarity) and **Transients** (attack envelopes and per-onset attack differences), each with a history strip. See `docs/metrics.md`. The broadband null-residual measurement exists in `source/dsp` with unit tests but isn't shown in the plugin yet.
+Status: early development. The plugin passes audio through unchanged (behind an output safety guard) and compares the stems against the reference in three views: **Spectrum** (red where the stems are louder, blue where they're quieter, with a switch to the null residual), **Phase** (phase and coherence by frequency, plus offset and polarity) and **Transients** (attack envelopes and per-onset attack differences), each with a history strip. **Capture** freezes the last 30 s into a snapshot you can scrub through, step hit by hit and zoom into; a Live/Snapshot switch moves between it and the live views. See `docs/metrics.md`. The broadband null-residual measurement exists in `source/dsp` with unit tests but isn't shown in the plugin yet.
 
 Built with [iPlug2](https://github.com/iPlug2/iPlug2) and the Steinberg VST3 SDK. Both are permissively licensed, so SANE can stay MIT. See `THIRD_PARTY_NOTICES.md`.
 

@@ -11,6 +11,7 @@
 
 #include "IControl.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
+#include "ui/CaptureView.h"
 #include "ui/ColorMaps.h"
 
 #ifdef IGRAPHICS_NANOVG
@@ -190,7 +191,7 @@ inline void drawNotice(IGraphics& g, const IRECT& plot, const char* notice)
 
 // ---------------------------------------------------------------------------------------------
 
-class SpectrumOverlayControl : public IControl
+class SpectrumOverlayControl : public IControl, public ICaptureView
 {
 public:
   static constexpr float kTopDb = 6.f;
@@ -207,8 +208,22 @@ public:
 
   void OnMsgFromDelegate(int msgTag, int dataSize, const void* pData) override
   {
+    if (mCaptureMode)
+      return; // showing a capture: ignore live frames
     if (detail::readFrame(msgTag, dataSize, pData, mFrame))
       SetDirty(false);
+  }
+
+  void SetCaptureView(const CaptureViewState* state) override
+  {
+    mCaptureMode = state != nullptr && state->capture != nullptr;
+    if (mCaptureMode)
+    {
+      const long long k = state->capture->frameIndexAt(state->cursor);
+      if (k >= 0)
+        mFrame = state->capture->frames()[static_cast<std::size_t>(k)];
+    }
+    SetDirty(false);
   }
 
   void Draw(IGraphics& g) override
@@ -266,13 +281,14 @@ private:
   }
 
   analysis::DisplayFrame mFrame;
+  bool mCaptureMode = false;
 };
 
 // ---------------------------------------------------------------------------------------------
 
 #ifdef IGRAPHICS_NANOVG
 
-class DeltaHistoryControl : public IControl
+class DeltaHistoryControl : public IControl, public ICaptureView
 {
 public:
   /** Columns of history, one per analysis frame: about 8-9 s at any sample rate. */
@@ -287,6 +303,7 @@ public:
   , mPhaseDev(kColumns * kRows, 0.f)
   , mCoherence(kColumns * kRows, 0.f)
   , mPixels(kColumns * kRows * 4, 0)
+  , mCapturePixels(kColumns * kRows * 4, 0)
   {
     SetIgnoreMouse(true);
     RecolorAll();
@@ -297,6 +314,8 @@ public:
     // IGraphicsNanoVG removes all controls before it deletes its context, so the context is still valid here.
     if (mImage > 0 && mVG)
       nvgDeleteImage(mVG, mImage);
+    if (mCaptureImage > 0 && mVG)
+      nvgDeleteImage(mVG, mCaptureImage);
   }
 
   void OnMsgFromDelegate(int msgTag, int dataSize, const void* pData) override
@@ -333,6 +352,25 @@ public:
     RecolorColumn(col);
     mWriteCol = (mWriteCol + 1) % kColumns;
     mPixelsDirty = true;
+    if (!mCaptureMode)
+      SetDirty(false);
+  }
+
+  /** Capture mode: the kColumns frames centred on the cursor, from the capture. Live columns keep
+      being recorded in the background, so returning to live shows recent history. */
+  void SetCaptureView(const CaptureViewState* state) override
+  {
+    mCaptureMode = state != nullptr && state->capture != nullptr;
+    if (mCaptureMode)
+    {
+      mCapture = state->capture;
+      mCaptureCursor = state->cursor;
+      RebuildCapturePixels();
+    }
+    else
+    {
+      mCapture.reset();
+    }
     SetDirty(false);
   }
 
@@ -343,6 +381,8 @@ public:
       return;
     mPhaseMode = phase;
     RecolorAll();
+    if (mCaptureMode)
+      RebuildCapturePixels();
   }
 
   void SetValueFromDelegate(double value, int valIdx = 0) override
@@ -350,7 +390,11 @@ public:
     const bool wasResidual = ResidualMode();
     IControl::SetValueFromDelegate(value, valIdx);
     if (ResidualMode() != wasResidual)
+    {
       RecolorAll();
+      if (mCaptureMode)
+        RebuildCapturePixels();
+    }
   }
 
   void Draw(IGraphics& g) override
@@ -374,7 +418,24 @@ public:
       mPixelsDirty = false;
     }
 
-    if (mImage > 0)
+    if (mCaptureMode && mVG)
+    {
+      if (mCaptureImage <= 0)
+        mCaptureImage = nvgCreateImageRGBA(mVG, kColumns, kRows, NVG_IMAGE_NEAREST, mCapturePixels.data());
+      else if (mCapturePixelsDirty)
+        nvgUpdateImage(mVG, mCaptureImage, mCapturePixels.data());
+      mCapturePixelsDirty = false;
+
+      // Not a ring: column 0 is the oldest frame shown. The cursor sits on the centre column.
+      nvgBeginPath(mVG);
+      nvgRect(mVG, strip.L, strip.T, strip.W(), strip.H());
+      nvgFillPaint(mVG, nvgImagePattern(mVG, strip.L, strip.T, strip.W(), strip.H(), 0.f, mCaptureImage, 1.f));
+      nvgFill(mVG);
+      const float colW = strip.W() / static_cast<float>(kColumns);
+      const float xc = strip.L + colW * (static_cast<float>(kColumns / 2) + 0.5f);
+      g.DrawLine(COLOR_WHITE, xc, strip.T, xc, strip.B, nullptr, 1.5f);
+    }
+    else if (mImage > 0)
     {
       // Oldest column (the write head) at the left edge, newest at the right; the image is drawn
       // in two pieces split at the head, so nothing has to be copied to scroll.
@@ -425,6 +486,44 @@ private:
     }
   }
 
+  /** Colour of display point `p` of a frame in the current mode (used for capture columns). */
+  Rgba FrameCellColor(const analysis::DisplayFrame& f, std::size_t p) const
+  {
+    if (!f.refPresent)
+      return palette::background;
+    const float level = std::max(f.stemsDb[p], f.refDb[p]);
+    switch (CurrentMode())
+    {
+      case Mode::Phase: return phaseColor(analysis::phaseDeviationDeg(f.phaseDeg[p]), f.coherence[p], level);
+      case Mode::Residual: return residualColor(analysis::residualRelativeDb(f.residualDb[p], f.stemsDb[p], f.refDb[p]), level);
+      case Mode::Level: break;
+    }
+    return deltaColor(analysis::levelDeltaDb(f.stemsDb[p], f.refDb[p]), level);
+  }
+
+  void RebuildCapturePixels()
+  {
+    if (!mCapture)
+      return;
+    const auto& frames = mCapture->frames();
+    const long long centre = mCapture->frameIndexAt(mCaptureCursor);
+    for (int col = 0; col < kColumns; col++)
+    {
+      const long long k = centre - kColumns / 2 + col;
+      const bool inside = centre >= 0 && k >= 0 && k < static_cast<long long>(frames.size());
+      for (int r = 0; r < kRows; r++)
+      {
+        const Rgba c = inside ? FrameCellColor(frames[static_cast<std::size_t>(k)], static_cast<std::size_t>(kRows - 1 - r)) : palette::background;
+        std::uint8_t* px = &mCapturePixels[Index(col, r) * 4];
+        px[0] = c.r;
+        px[1] = c.g;
+        px[2] = c.b;
+        px[3] = 255;
+      }
+    }
+    mCapturePixelsDirty = true;
+  }
+
   void RecolorAll()
   {
     for (int col = 0; col < kColumns; col++)
@@ -445,10 +544,16 @@ private:
       g.DrawText(label, detail::freqLabel(hz, buf, sizeof(buf)), IRECT(mRECT.L, yp - 7.f, strip.L - 5.f, yp + 7.f));
     }
 
-    std::snprintf(buf, sizeof(buf), "-%.1f s", static_cast<double>(kColumns) * mHopSeconds);
+    const double span = static_cast<double>(kColumns) * (mCaptureMode && mCapture ? mCapture->hopSize() / mCapture->sampleRate() : mHopSeconds);
+    if (mCaptureMode)
+      std::snprintf(buf, sizeof(buf), "-%.1f s", span / 2.0);
+    else
+      std::snprintf(buf, sizeof(buf), "-%.1f s", span);
     const IText timeText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near, EVAlign::Top);
     g.DrawText(timeText, buf, IRECT(strip.L, strip.B + 3.f, strip.L + 60.f, mRECT.B));
-    g.DrawText(IText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Far, EVAlign::Top), "now",
+    char right[16];
+    std::snprintf(right, sizeof(right), "+%.1f s", span / 2.0);
+    g.DrawText(IText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Far, EVAlign::Top), mCaptureMode ? right : "now",
                IRECT(strip.R - 60.f, strip.B + 3.f, strip.R, mRECT.B));
   }
 
@@ -486,6 +591,13 @@ private:
 
   NVGcontext* mVG = nullptr;
   int mImage = 0;
+
+  bool mCaptureMode = false;
+  std::shared_ptr<const analysis::CaptureAnalysis> mCapture;
+  long long mCaptureCursor = 0;
+  std::vector<std::uint8_t> mCapturePixels; // RGBA, kRows x kColumns, column 0 = oldest frame shown
+  bool mCapturePixelsDirty = true;
+  int mCaptureImage = 0;
 };
 
 #endif // IGRAPHICS_NANOVG

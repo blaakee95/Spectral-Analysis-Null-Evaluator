@@ -29,6 +29,7 @@ SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/te
 - Run the unit tests after any change, and the render check after any change to the plugin or to analysis code. It must print `RESULT: PASS`. The expected figures and what they mean are in `docs/dev-environment.md` ("Test songs").
 - Never pass `--save-baseline` to make a failing check pass. Explain what moved and why, and let the user decide.
 - You can't see the editor. For UI changes, say what the user should look at in REAPER instead of claiming it works.
+- Captures (`dsp/analysis/Capture`) live in memory only, so agents can't inspect a user's capture. Capture logic is covered by `tests/test_Capture.cpp`. The render check and `sane_analyze` are the deterministic offline equivalent.
 
 ## Gotchas
 
@@ -42,4 +43,5 @@ SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/te
 - Plugin and UI code (`source/SANE.*`, `source/ui/`) follows iPlug2's style: 2-space indent, `f(x)`.
 - Nothing heavier than copying samples runs on the audio thread; analysis runs in `OnIdle`.
 - No audio in the repo, ever. Test signals are generated in code (`tests/TestSignals.h`); test songs live in `local/`.
+- **Everything the plugin does must work in any host and format SANE supports, not just REAPER.** Use only what the plugin formats provide (iPlug2's `ITimeInfo` for transport state, the standard sidechain bus), never host-specific APIs. Plugins can't control the host's transport, so the host's play/stop must never change SANE's state (captures are switched Live/Snapshot by the user). Some hosts stop calling `ProcessBlock` while stopped. REAPER-specific code belongs only in test tooling (`scripts/`).
 - Work on a feature branch, not `main`.

@@ -40,6 +40,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # sane_dsp: analysis/correction/safety code in plain C++ (no framework). Unit-tested.
 # ---------------------------------------------------------------------------
 add_library(sane_dsp STATIC
+    source/dsp/analysis/Capture.cpp
     source/dsp/analysis/Fft.cpp
     source/dsp/analysis/NullResidual.cpp
     source/dsp/analysis/SpectrumAnalyzer.cpp
@@ -71,6 +72,8 @@ if(SANE_BUILD_PLUGIN)
         SOURCES
             source/SANE.cpp
             source/SANE.h
+            source/ui/CaptureBarControl.h
+            source/ui/CaptureView.h
             source/ui/ColorMaps.h
             source/ui/GLSupport.h
             source/ui/PhaseControl.h
