@@ -266,7 +266,9 @@ build\vs\Release\sane_analyze.exe identical a.wav b.wav
 build\vs\Release\sane_analyze.exe null stems.wav reference.wav [--json]
 ```
 
-`null` also takes a single stem, or a subset of stems, as `stems.wav`. Its energy share and stem fit figures are for that case (see `metrics.md`, "Stem fit"). To render one stem of a test project, mute the other stem tracks, bypass SANE and render the master with the reference track's master send off.
+`null` also takes a single stem, or a subset of stems, as `stems.wav`. Its energy share and stem fit figures are for that case (see `metrics.md`, "Stem fit").
+
+**Single-stem report:** `render_check.py --stems` also renders each stem track in the SANE bus's folder on its own (SANE bypassed) to `renders\stems\<stem>.wav`. It then prints a table of each stem's energy share and stem fit, overall and per octave band, with the full sum's row for comparison. The reports are saved next to the renders. It's a report, not a check: it doesn't change PASS/FAIL and has no baseline. With `--skip-render` it reuses the stem renders from an earlier `--stems` run. It's skipped for projects with fewer than two stem tracks, such as the calibration project.
 
 ### Host-independent checks: pluginval and the VST3 validator
 

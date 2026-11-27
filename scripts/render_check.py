@@ -17,6 +17,10 @@ Then checks, using sane_analyze:
      (SANE_TAP_DUMP, a test hook in builds with SANE_TEST_HOOKS) to tap.bin; each packet must match
      the mid of bypass.wav and reference.wav at its song position. This proves the analysis sees
      exactly the audio SANE receives (mid and side). Skipped (with a note) for a plugin built without the hook.
+  5. stems (only with --stems): renders each stem track in the SANE bus's folder alone, SANE bypassed,
+     to renders/stems/<stem>.wav, and reports its energy share and stem fit against the reference
+     (overall and per octave band; see .dev/docs/metrics.md, "Stem fit"). A report only: it doesn't
+     affect PASS/FAIL. Reports are saved next to the renders.
 
 Exit code 0 if every check passes, 1 if a check fails, 2 on a setup error.
 Uses only the Python standard library.
@@ -37,6 +41,7 @@ VARIANTS = ("sane", "bypass", "reference")
 BASELINE_TOLERANCE_DB = 0.1
 PHASE_DEG_TOLERANCE = 2.0
 PHASE_COHERENCE_TOLERANCE = 0.02
+FIT_CELL = 13  # width of one band's column in the --stems table
 
 
 def fail_setup(msg):
@@ -82,6 +87,21 @@ class Project:
         if k is None:
             fail_setup(f"track at line {track[0] + 1} has no {key}")
         self.lines[k] = f"    {key} {value}"
+
+    def set_or_add_track_value(self, track, key, value):
+        """Like set_track_value, but inserts the line after the track's NAME when it's missing.
+        Moves the lines after it: call before taking line numbers that follow this track."""
+        if self.track_line(track, key) is not None:
+            self.set_track_value(track, key, value)
+            return
+        k = self.track_line(track, "NAME")
+        self.lines.insert((k if k is not None else track[0]) + 1, f"    {key} {value}")
+
+    def track_name(self, track):
+        k = self.track_line(track, "NAME")
+        if k is None:
+            return f"track {track[0] + 1}"
+        return self.lines[k].split(" ", 5)[-1].strip().strip('"')
 
     def set_project_value(self, key, value):
         for k, line in enumerate(self.lines):
@@ -200,6 +220,111 @@ def write_variants(project, out_dir):
     return paths
 
 
+def stem_tracks(project, bus):
+    """Indices of the tracks inside the SANE bus's folder (REAPER's ISBUS folder depth)."""
+    tracks = project.tracks()
+    out, depth = [], 0
+    for n in range(bus, len(tracks)):
+        k = project.track_line(tracks[n], "ISBUS")
+        fields = project.lines[k].split() if k is not None else ["ISBUS", "0", "0"]
+        if n > bus:
+            out.append(n)
+        depth += int(fields[2]) if fields[1] in ("1", "2") else 0
+        if n > bus and depth <= 0:
+            break
+        if n == bus and depth <= 0:
+            break  # the bus isn't a folder
+    return out
+
+
+def safe_name(name):
+    return "".join(c if c.isalnum() or c in "-_" else "_" for c in name).strip("_") or "stem"
+
+
+def write_stem_variants(project, out_dir):
+    """One project per stem: that stem alone through the bus, SANE bypassed, the reference not on the master."""
+    base = project.copy()
+    base.absolute_media()
+    base.set_project_value("RENDER_FILE", f'"{out_dir}"')
+    base.set_project_value("RENDER_PATTERN", "render")
+    base.set_project_value("RENDER_STEMS", "0")
+    base.set_project_value("RENDER_ADDTOPROJ", "0")
+    base.set_project_value("RENDER_DITHER", "0")
+    base.set_project_value("RENDER_FMT", "0 2 0")
+    base.set_project_value("RENDER_RANGE", "1 0 0 0 1000")
+    tracks, bus, bypass_line, ref = find_routing(base)
+    stems = stem_tracks(base, bus)
+    var_dir = out_dir / "_variants"
+    var_dir.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for keep in stems:
+        name = safe_name(base.track_name(tracks[keep]))
+        p = base.copy()
+        p.set_project_value("RENDER_PATTERN", name)
+        indent = p.lines[bypass_line][: len(p.lines[bypass_line]) - len(p.lines[bypass_line].lstrip())]
+        p.lines[bypass_line] = indent + "BYPASS 1 0 0"
+        # Edit from the last track backwards, so inserted lines don't move tracks still to be edited.
+        for n in sorted(set(stems) | {bus, ref}, reverse=True):
+            t = p.tracks()[n]
+            if n == ref:
+                p.set_track_value(t, "MAINSEND", "0 0")
+            elif n == bus:
+                p.set_track_value(t, "MAINSEND", "1 0")
+            else:
+                p.set_or_add_track_value(t, "MUTESOLO", "0 0 0" if n == keep else "1 0 0")
+        paths[name] = var_dir / f"{name}.rpp"
+        p.save(paths[name])
+    return paths
+
+
+def format_fit_row(label, rep):
+    fit = rep.get("stemFitDb")
+    cells = []
+    for b in rep.get("fitBands", []):
+        if b["fitDb"] is None:
+            text = "--"
+        elif b["uncertaintyDb"] > 3.0:
+            text = "(n/a)"
+        else:
+            text = f"{b['fitDb']:+.1f}+/-{b['uncertaintyDb']:.1f}"
+        cells.append(f"{text:>{FIT_CELL}}")
+    fit_text = f"{fit:+7.2f}" if fit is not None else f"{'--':>7}"
+    return f"  {label:16} {rep['energyShareDb']:+7.1f} {fit_text}" + "".join(cells)
+
+
+def check_stems(args, project_path, out_dir, tool, full_sum_report):
+    project = Project(project_path)
+    count = len(stem_tracks(project, find_routing(project)[1]))
+    if count < 2:
+        print(f"  skipped: the SANE bus's folder has {count} stem track(s), so a single stem is the whole sum")
+        return
+    stem_dir = out_dir / "stems"
+    stem_dir.mkdir(exist_ok=True)
+    variants = write_stem_variants(project, stem_dir)
+    reference = out_dir / "reference.wav"
+    print(f"  {len(variants)} stems; read each fit against the full sum's (0 dB when the stems sum to the mix)")
+    rows = [format_fit_row("full sum", full_sum_report)]
+    for name, rpp in variants.items():
+        wav = stem_dir / f"{name}.wav"
+        if not args.skip_render:
+            render(args.reaper, rpp, wav, args.timeout)
+        elif not wav.exists():
+            fail_setup(f"{wav} not found: run with --stems once without --skip-render")
+        text = run_tool(tool, "null", wav, reference)
+        js = run_tool(tool, "null", wav, reference, "--json")
+        if text.returncode != 0 or js.returncode != 0:
+            fail_setup(f"sane_analyze failed on {wav.name}: {(text.stderr or js.stderr).strip()}")
+        (stem_dir / f"{name}.txt").write_text(text.stdout, encoding="utf-8")
+        (stem_dir / f"{name}.json").write_text(js.stdout, encoding="utf-8")
+        rows.append(format_fit_row(name, json.loads(js.stdout)))
+    bands = [b["centreHz"] for b in full_sum_report.get("fitBands", [])]
+    header = "".join(f"{(f'{hz / 1000:g}k' if hz >= 1000 else f'{hz:.0f}'):>{FIT_CELL}}" for hz in bands)
+    print(f"\n  {'':16} {'share':>7} {'fit':>7}{header}")
+    print("\n".join(rows))
+    print("  share and fit in dB; per band: fit +/- uncertainty, (n/a) where the uncertainty exceeds 3 dB,")
+    print(f"  -- where the stem is absent or cancels the mix there. Reports in {stem_dir}")
+
+
 # ---------------------------------------------------------------------------------------------
 # Rendering and checks
 
@@ -289,6 +414,7 @@ def main():
     ap.add_argument("--skip-render", action="store_true", help="reuse the existing renders")
     ap.add_argument("--save-baseline", action="store_true", help="store this run's null report as baseline.json")
     ap.add_argument("--timeout", type=int, default=900, help="seconds allowed per render")
+    ap.add_argument("--stems", action="store_true", help="also render each stem alone and report its energy share and stem fit")
     args = ap.parse_args()
 
     project_path = args.project.resolve()
@@ -354,6 +480,10 @@ def main():
             ok = False
     else:
         print("  skipped: no tap.bin (the plugin was built without SANE_TEST_HOOKS, or --skip-render with no earlier dump)")
+
+    if args.stems:
+        print("\n[5] Stems: each stem alone vs reference (a report; doesn't affect the result)")
+        check_stems(args, project_path, out_dir, tool, report)
 
     print("\nRESULT: " + ("PASS" if ok else "FAIL"))
     sys.exit(0 if ok else 1)
