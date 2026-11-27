@@ -16,7 +16,7 @@ Then checks, using sane_analyze:
   4. analysis tap: while sane.wav renders, the plugin records every packet its analysis receives
      (SANE_TAP_DUMP, a test hook in builds with SANE_TEST_HOOKS) to tap.bin; each packet must match
      the mid of bypass.wav and reference.wav at its song position. This proves the analysis sees
-     exactly the audio SANE receives. Skipped (with a note) for a plugin built without the hook.
+     exactly the audio SANE receives (mid and side). Skipped (with a note) for a plugin built without the hook.
 
 Exit code 0 if every check passes, 1 if a check fails, 2 on a setup error.
 Uses only the Python standard library.

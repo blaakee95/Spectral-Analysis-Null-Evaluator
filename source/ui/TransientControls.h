@@ -37,6 +37,7 @@ struct TransientChunk
   int numOnsets = 0;
   float blockSeconds = 0.001f;
   bool refPresent = true;
+  bool side = false; ///< the side is analysed
   float stemsDb[kMaxBlocks] {};
   float refDb[kMaxBlocks] {};
   analysis::OnsetEvent onsets[kMaxOnsets] {};
@@ -104,6 +105,18 @@ public:
     mRef.fill(analysis::TransientAnalyzer::kFloorDb);
   }
 
+  void ClearLive() override
+  {
+    // The analyzer restarts its block count, so the old blocks can't be kept.
+    mStems.fill(analysis::TransientAnalyzer::kFloorDb);
+    mRef.fill(analysis::TransientAnalyzer::kFloorDb);
+    mLatest = 0;
+    mHaveBlocks = false;
+    mOnsets = {};
+    if (!mCapture)
+      SetDirty(false);
+  }
+
   void OnMsgFromDelegate(int msgTag, int dataSize, const void* pData) override
   {
     TransientChunk c;
@@ -112,6 +125,7 @@ public:
 
     // Keep recording live data while a capture is shown, so returning to live shows recent history.
     mRefPresent = c.refPresent;
+    mSide = c.side;
     mBlockSeconds = c.blockSeconds;
     for (int i = 0; i < c.numBlocks; i++)
     {
@@ -205,7 +219,8 @@ public:
     }
 
     const bool refPresent = mCapture ? CaptureRefPresent() : mRefPresent;
-    const char* notice = detail::referenceNotice(refPresent, refPeak, stemsPeak);
+    const bool side = mCapture ? mCapture->part() == analysis::StereoPart::Side : mSide;
+    const char* notice = detail::referenceNotice(refPresent, refPeak, stemsPeak, side);
     const auto x = [&](std::size_t i) { return mPlot.L + mPlot.W() * static_cast<float>(i) / static_cast<float>(points - 1); };
     const auto y = [&](float db) { return mPlot.T + mPlot.H() * (kTopDb - std::clamp(db, kBottomDb, kTopDb)) / (kTopDb - kBottomDb); };
     const auto stems = [&](std::size_t i) { return mColStems[i]; };
@@ -390,6 +405,7 @@ private:
   std::uint64_t mLatest = 0;
   bool mHaveBlocks = false;
   bool mRefPresent = true;
+  bool mSide = false;
   float mBlockSeconds = 0.001f;
   detail::OnsetRing<64> mOnsets;
 
@@ -428,6 +444,14 @@ public:
       mLatest = c.firstBlock + static_cast<std::uint64_t>(c.numBlocks - 1);
     for (int i = 0; i < c.numOnsets; i++)
       mOnsets.push(c.onsets[i]);
+    if (!mCaptureState.capture)
+      SetDirty(false);
+  }
+
+  void ClearLive() override
+  {
+    mLatest = 0;
+    mOnsets = {};
     if (!mCaptureState.capture)
       SetDirty(false);
   }

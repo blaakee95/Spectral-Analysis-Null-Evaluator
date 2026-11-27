@@ -18,8 +18,13 @@ public:
   : IControl(bounds)
   {
     SetIgnoreMouse(true);
-    mFrame.stemsDb.fill(analysis::kSpectrumFloorDb);
-    mFrame.refDb.fill(analysis::kSpectrumFloorDb);
+    detail::clearFrame(mFrame);
+  }
+
+  void ClearLive() override
+  {
+    detail::clearFrame(mFrame);
+    SetDirty(false);
   }
 
   void OnMsgFromDelegate(int msgTag, int dataSize, const void* pData) override

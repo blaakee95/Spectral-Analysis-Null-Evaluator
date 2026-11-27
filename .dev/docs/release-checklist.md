@@ -21,7 +21,7 @@ What has to be settled before the **first build leaves the VM** (a GitHub releas
 
 ### Parameter IDs (`source/SANE.h`, `EParams`)
 
-iPlug2 uses each parameter's index as its VST3 parameter ID (`kParamDeltaMode` is ID 0, `kParamView` is ID 1), and saved state and automation refer to those IDs. After a release, **only append** parameters. Never reorder, remove or change the meaning of one.
+iPlug2 uses each parameter's index as its VST3 parameter ID (`kParamDeltaMode` is ID 0, `kParamView` is ID 1, `kParamStereo` is ID 2), and saved state and automation refer to those IDs. After a release, **only append** parameters. Never reorder, remove or change the meaning of one.
 
 ### Saved state (`PLUG_DOES_STATE_CHUNKS 0`)
 

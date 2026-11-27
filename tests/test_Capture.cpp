@@ -4,7 +4,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <memory>
 #include <cmath>
 #include <vector>
 
@@ -249,4 +251,68 @@ TEST_CASE ("Capture analysis timing", "[.bench]")
                  << " blocks)");
         CHECK (c.frames().size() > 0);
     }
+}
+
+TEST_CASE ("Capture side: the ring keeps mid and side, and each analysis matches the live analyzers", "[capture][side]")
+{
+    // Stereo where the stems' side is the reference's side 6 dB down: the mid matches, the side doesn't.
+    const std::size_t n = 2 * 44100 / kCapturePacketSize * kCapturePacketSize;
+    const auto refMid = bursts (n, { 0.3, 1.2 });
+    const auto refSide = test::scaled (test::noise (n, 0.2f, 21), 1.0f);
+    const auto stemsSide = test::scaled (refSide, 0.5f);
+
+    CaptureRing ring;
+    ring.prepare (kSampleRate, 10.0);
+    for (std::size_t p = 0; (p + 1) * kCapturePacketSize <= n; ++p)
+    {
+        const std::size_t o = p * kCapturePacketSize;
+        ring.push (refMid.data() + o, refMid.data() + o, stemsSide.data() + o, refSide.data() + o, CapturePacketInfo {});
+    }
+    const auto snap = std::make_shared<const analysis::CaptureSnapshot> (ring.snapshot());
+    REQUIRE (snap->stemsSide == stemsSide);
+    REQUIRE (snap->refSide == refSide);
+
+    const CaptureAnalysis mid (snap, analysis::StereoPart::Mid), side (snap, analysis::StereoPart::Side);
+    CHECK (&mid.snapshot() == &side.snapshot()); // shared, not copied
+    CHECK (mid.part() == analysis::StereoPart::Mid);
+    CHECK (side.part() == analysis::StereoPart::Side);
+
+    // The side analysis is exactly the live analyzer fed the side signals.
+    analysis::SpectrumAnalyzer live;
+    live.prepare (kSampleRate);
+    std::vector<analysis::DisplayFrame> frames;
+    live.push (stemsSide.data(), refSide.data(), n, [&] (const analysis::DisplayFrame& f) { frames.push_back (f); });
+    REQUIRE (side.frames().size() == frames.size());
+    for (std::size_t i = 0; i < frames.size(); ++i)
+    {
+        REQUIRE (side.frames()[i].stemsDb == frames[i].stemsDb);
+        REQUIRE (side.frames()[i].refDb == frames[i].refDb);
+        REQUIRE (side.frames()[i].side);
+        REQUIRE_FALSE (mid.frames()[i].side);
+    }
+
+    // And reads what it should: the mid matches, the side is 6 dB down; the mid's hits aren't in the side.
+    CHECK (mid.nullSummary().levelOffsetDb == Catch::Approx (0.0).margin (0.01));
+    CHECK (side.nullSummary().levelOffsetDb == Catch::Approx (20.0 * std::log10 (0.5)).margin (0.01));
+    CHECK (mid.onsets().size() == 2);
+    CHECK (side.onsets().empty());
+}
+
+TEST_CASE ("Capture side: packets pushed without a side, or a snapshot without one, read as silence", "[capture][side]")
+{
+    CaptureRing ring;
+    ring.prepare (kSampleRate, 1.0);
+    const auto audio = test::noise (20 * kCapturePacketSize, 0.3f, 5);
+    feed (ring, audio, audio); // the three-argument push: mono content
+    const auto snap = ring.snapshot();
+    for (float v : snap.stemsSide)
+        REQUIRE (v == 0.0f);
+
+    analysis::CaptureSnapshot bare = snap;
+    bare.stemsSide.clear();
+    bare.refSide.clear();
+    const CaptureAnalysis side (bare, analysis::StereoPart::Side);
+    REQUIRE_FALSE (side.frames().empty());
+    for (const auto& f : side.frames())
+        REQUIRE (*std::max_element (f.stemsDb.begin(), f.stemsDb.end()) == analysis::kSpectrumFloorDb);
 }

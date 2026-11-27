@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -24,7 +25,7 @@ AudioFile stereo (const std::vector<float>& l, const std::vector<float>& r)
     return a;
 }
 
-/** Packets of the mid of `stems` and `ref`, as the plugin's tap would produce them, at song position = index. */
+/** Packets of the mid and side of `stems` and `ref`, as the plugin's tap would produce them, at song position = index. */
 TapDump tapOf (const AudioFile& stems, const AudioFile& ref)
 {
     TapDump d;
@@ -37,6 +38,8 @@ TapDump tapOf (const AudioFile& stems, const AudioFile& ref)
         {
             p.stems.push_back ((stems.channels[0][i] + stems.channels[1][i]) * 0.5f);
             p.ref.push_back ((ref.channels[0][i] + ref.channels[1][i]) * 0.5f);
+            p.stemsSide.push_back ((stems.channels[0][i] - stems.channels[1][i]) * 0.5f);
+            p.refSide.push_back ((ref.channels[0][i] - ref.channels[1][i]) * 0.5f);
         }
         d.packets.push_back (std::move (p));
     }
@@ -51,9 +54,9 @@ TEST_CASE ("Tap dump: what the writer writes, the reader reads", "[tools][tap]")
     {
         testhooks::TapDumpWriter w;
         REQUIRE (w.open (path, kPacket));
-        w.writePacket (1024.0, true, 0, a.data(), b.data());
+        w.writePacket (1024.0, true, 0, a.data(), b.data(), b.data(), a.data());
         w.writeDrops (3);
-        w.writePacket (-1.0, false, 7, b.data(), a.data());
+        w.writePacket (-1.0, false, 7, b.data(), a.data(), a.data(), b.data());
         w.writeDrops (3); // unchanged: not written again
         w.writeDrops (5);
     }
@@ -66,6 +69,8 @@ TEST_CASE ("Tap dump: what the writer writes, the reader reads", "[tools][tap]")
     CHECK (d.packets[0].refPresent);
     CHECK (d.packets[0].stems == a);
     CHECK (d.packets[0].ref == b);
+    CHECK (d.packets[0].stemsSide == b);
+    CHECK (d.packets[0].refSide == a);
     CHECK (d.packets[1].songSamplePos == -1.0);
     CHECK_FALSE (d.packets[1].refPresent);
     CHECK (d.packets[1].droppedBefore == 7);
@@ -98,6 +103,8 @@ TEST_CASE ("Tap check: the plugin's packets match the renders they came from", "
         CHECK (r.compared == 40);
         CHECK (r.mismatched == 0);
         CHECK (r.maxStemsDiff < 1e-7);
+        CHECK (r.maxStemsSideDiff < 1e-7);
+        CHECK (r.maxRefSideDiff < 1e-7);
         CHECK (r.coverage == 1.0);
         CHECK (r.passed (0.5));
     }
@@ -149,6 +156,22 @@ TEST_CASE ("Tap check: the plugin's packets match the renders they came from", "
         const auto r = tools::checkTap (dump, stems, ref, 1e-6);
         CHECK (r.mismatched == 40);
         CHECK (r.firstMismatchSample == 0);
+    }
+    SECTION ("a wrong side is caught: inverted, or silent")
+    {
+        for (auto& p : dump.packets)
+            for (auto& v : p.refSide)
+                v = -v;
+        auto r = tools::checkTap (dump, stems, ref, 1e-6);
+        CHECK (r.mismatched == 40);
+        CHECK (r.maxRefSideDiff > 0.1);
+        CHECK (r.maxRefDiff < 1e-7); // the mid is still right
+
+        dump = tapOf (stems, ref);
+        for (auto& p : dump.packets)
+            std::fill (p.stemsSide.begin(), p.stemsSide.end(), 0.0f);
+        r = tools::checkTap (dump, stems, ref, 1e-6);
+        CHECK_FALSE (r.passed (0.5));
     }
     SECTION ("a packet without a reference fails the check")
     {

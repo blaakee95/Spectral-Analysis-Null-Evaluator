@@ -12,7 +12,7 @@ Subtracts the reference (sidechain) from the stem sum (main input), sample by sa
 Lower is better: -inf is a perfect null. Results are clamped to -200 dB. A missing stem shows up at roughly that stem's level, a 1% gain error at about -40 dB, and a timing offset of even one sample can ruin the null on bright material.
 
 ### Summary readout (`dsp/analysis/NullSummary`)
-One line above every view with the broadband figures, so a problem that affects the whole mix reads at a glance. Over the stems `s` and reference `r` (mid), it keeps four sums: Σs², Σr², Σs·r and Σ(s − r)².
+One line above every view with the broadband figures, so a problem that affects the whole mix reads at a glance. Over the stems `s` and reference `r` (mid or side, as the Mid/Side switch selects), it keeps four sums: Σs², Σr², Σs·r and Σ(s − r)².
 
     level offset        = 20 · log10( Σs·r / Σr² )                   best-fit gain of the stems, dB
     null                = 10 · log10( Σ(s − r)² / Σr² )              as the null residual above
@@ -27,7 +27,9 @@ One line above every view with the broadband figures, so a problem that affects 
 `sane_analyze` reports the same figures over the whole file as "Best-fit gain" and "Null after gain" (computed by the same code), so the readout and `render_check.py` agree.
 
 ### Spectral delta (`dsp/analysis/SpectrumAnalyzer`)
-Shows *where in frequency* the stem sum and the reference differ. Both inputs are downmixed to mid, `(L + R) / 2`, on the audio thread and analysed on the main thread, so the audio path is unaffected. The tap (`dsp/analysis/InputTap`) takes the first two connected channels of the main bus as the stems and of the sidechain bus as the reference; a side with one channel passes it at full level, and a missing sidechain gives silence and the "No reference connected" notice. Mid can't see differences that exist only between left and right (anti-phase content cancels). Packets travel to the main thread through a queue that holds about 3 s; if the main thread falls further behind, packets are dropped rather than waited for. The next queued packet carries the number dropped just before it, so the capture buffer records where the audio skips (`CapturePacketInfo::droppedBefore`, `CaptureAnalysis::gaps()`), and the editor shows a notice for 10 s after a drop.
+Shows *where in frequency* the stem sum and the reference differ. The tap (`dsp/analysis/InputTap`, `midSideTap`) forms each input's mid, `(L + R) / 2`, and side, `(L − R) / 2`, on the audio thread; the analysis runs on the main thread, so the audio path is unaffected. It takes the first two connected channels of the main bus as the stems and of the sidechain bus as the reference; a side with one channel passes it at full level as the mid and has no side (zeros), and a missing sidechain gives silence and the "No reference connected" notice.
+
+**Mid / Side** (`kParamStereo`): every analysis (spectrum, phase, transients, summary) runs on the mid or on the side, never a mix of both. The mid can't see differences that exist only between left and right (anti-phase content cancels); the side shows exactly those (stereo width, reverb, panned sources, a flipped channel). Switching resets the live analyzers and the summary, and clears the live views, since their history was of the other signal. The capture buffer records both, and a snapshot is analysed both ways (two analyses sharing the snapshot's audio, on worker threads), so the switch flips a snapshot instantly at the same cursor. Notices in Side: *No side signal* when both inputs' side is below −90 dBFS (mono material), *The reference has no side signal* when only the reference's is. Packets travel to the main thread through a queue that holds about 3 s; if the main thread falls further behind, packets are dropped rather than waited for. The next queued packet carries the number dropped just before it, so the capture buffer records where the audio skips (`CapturePacketInfo::droppedBefore`, `CaptureAnalysis::gaps()`), and the editor shows a notice for 10 s after a drop.
 
 - **STFT:** periodic Hann window (0.5 − 0.5·cos(2πn/N)), 75% overlap. A frame is produced after every hop of input and covers the last N samples, with silence before the first sample (so the first frame comes one hop in). The FFT size scales with the sample rate so the resolution stays the same: 4096 points at 44.1/48 kHz, 8192 at 88.2/96 kHz, 16384 at 176.4/192 kHz (the power of two nearest to 4096 × rate / 48 kHz). That keeps about 11 Hz per bin and 43–47 frames per second at every rate.
 - **Calibration:** a full-scale sine reads 0 dBFS in the FFT bin at its frequency: power = |X|² · (2 / Σw)².
@@ -74,7 +76,7 @@ What to expect:
 **History strip:** phase deviation |phase|, neutral at 0° and full violet from 90°, faded where coherence is low.
 
 ### Transients (`dsp/analysis/TransientAnalyzer`, Transients tab)
-Compares the attacks of the stems with the reference's. Spectrum frames (about 23 ms) are too coarse for this, so it runs in the time domain on the mid signals.
+Compares the attacks of the stems with the reference's. Spectrum frames (about 23 ms) are too coarse for this, so it runs in the time domain on the mid (or side) signals.
 
 - **Envelope:** per 1 ms block, the peak |x|, with instant attack and a 20 ms release, in dBFS. Both signals are treated identically.
 - **Onsets** are detected in the reference: the envelope rises ≥ 6 dB above its minimum over the previous 10 ms, is at least −50 dBFS, and is ≥ 50 ms after the previous onset.

@@ -20,6 +20,7 @@ SANE::SANE(const InstanceInfo& info)
 {
   GetParam(kParamDeltaMode)->InitEnum("Delta view", kDeltaModeLevel, {"Level", "Residual"});
   GetParam(kParamView)->InitEnum("View", kViewSpectrum, {"Spectrum", "Phase", "Transients"});
+  GetParam(kParamStereo)->InitEnum("Mid/Side", kStereoMid, {"Mid", "Side"});
 
 #if IPLUG_DSP
   SetChannelLabel(ERoute::kInput, 0, "Stems L");
@@ -70,6 +71,8 @@ SANE::SANE(const InstanceInfo& info)
                                .WithColor(kFR, IColor(0, 0, 0, 0));
     pGraphics->AttachControl(new IVTabSwitchControl(header.GetReducedFromLeft(80.f).GetFromLeft(330.f).GetCentredInside(330.f, 28.f),
                                                     kParamView, {"Spectrum", "Phase", "Transients"}, "", tabStyle));
+    pGraphics->AttachControl(new IVTabSwitchControl(header.GetReducedFromLeft(80.f + 330.f + 20.f).GetFromLeft(130.f).GetCentredInside(130.f, 28.f),
+                                                    kParamStereo, {"Mid", "Side"}, "", tabStyle));
     pGraphics->AttachControl(new IVTabSwitchControl(header.GetFromRight(220.f).GetCentredInside(220.f, 28.f), kParamDeltaMode,
                                                     {"Level", "Residual"}, "", tabStyle),
                              kCtrlTagDeltaModeSwitch);
@@ -144,7 +147,7 @@ void SANE::OnReset()
 
 void SANE::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
 {
-  // Analysis tap: mid (mono) of each input, read before the outputs are written in case
+  // Analysis tap: mid and side of each input, read before the outputs are written in case
   // the host processes in place. The reference (sidechain) bus starts after the largest
   // possible main bus, so a mono main input leaves channel 1 unconnected.
   const auto channels = sane::analysis::selectTapChannels(MaxNChannels(ERoute::kInput), MaxNChannelsForBus(ERoute::kInput, 0),
@@ -157,7 +160,8 @@ void SANE::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
       mPendingPacket.songSamplePos = blockSongPos >= 0.0 ? blockSongPos + s : -1.0;
 
     const int n = std::min(nFrames - s, AnalysisPacket::kSize - mPendingCount);
-    sane::analysis::downmixTap(inputs, channels, s, n, mPendingPacket.stems + mPendingCount, mPendingPacket.ref + mPendingCount);
+    sane::analysis::midSideTap(inputs, channels, s, n, mPendingPacket.stems + mPendingCount, mPendingPacket.ref + mPendingCount,
+                               mPendingPacket.stemsSide + mPendingCount, mPendingPacket.refSide + mPendingCount);
     mPendingCount += n;
     s += n;
     if (mPendingCount == AnalysisPacket::kSize)
@@ -208,15 +212,21 @@ void SANE::OnIdle()
       mSummary.prepare(sampleRate);
   }
 
+  // Mid or side (kParamStereo, also automatable with the editor closed).
+  const auto part = GetParam(kParamStereo)->Int() == kStereoSide ? sane::analysis::StereoPart::Side : sane::analysis::StereoPart::Mid;
+  if (part != mAnalysedPart)
+    SwitchStereoPart(part);
+  const bool side = mAnalysedPart == sane::analysis::StereoPart::Side;
+
   PollPendingCapture();
 
   AnalysisPacket packet;
-  const auto record = [this](const AnalysisPacket& pk) {
+  const auto record = [this, side](const AnalysisPacket& pk) {
     sane::analysis::CapturePacketInfo info;
     info.songSamplePos = pk.songSamplePos;
     info.refPresent = pk.refPresent;
     info.droppedBefore = pk.droppedBefore;
-    mCaptureRing.push(pk.stems, pk.ref, info);
+    mCaptureRing.push(pk.stems, pk.ref, pk.stemsSide, pk.refSide, info); // both, so a snapshot can be read either way
     if (pk.droppedBefore > 0 && mCaptureRing.sampleRate() > 0.0)
     {
       const auto now = std::chrono::steady_clock::now();
@@ -227,10 +237,10 @@ void SANE::OnIdle()
     }
     // Without a sidechain the reference reads as silence: keep that out of the summary.
     if (pk.refPresent)
-      mSummary.push(pk.stems, pk.ref, AnalysisPacket::kSize);
+      mSummary.push(side ? pk.stemsSide : pk.stems, side ? pk.refSide : pk.ref, AnalysisPacket::kSize);
     mLastRefPresent = pk.refPresent;
 #ifdef SANE_TEST_HOOKS
-    mTapDump.writePacket(pk.songSamplePos, pk.refPresent, pk.droppedBefore, pk.stems, pk.ref);
+    mTapDump.writePacket(pk.songSamplePos, pk.refPresent, pk.droppedBefore, pk.stems, pk.ref, pk.stemsSide, pk.refSide);
     mTapDump.writeDrops(mDroppedPackets.load(std::memory_order_relaxed));
 #endif
   };
@@ -256,6 +266,7 @@ void SANE::OnIdle()
       return;
     chunk.blockSeconds = static_cast<float>(mTransients.blockSeconds());
     chunk.refPresent = refPresent;
+    chunk.side = side;
     SendControlMsgFromDelegate(kCtrlTagTransient, sane::ui::kMsgTagTransientChunk, sizeof(chunk), &chunk);
     SendControlMsgFromDelegate(kCtrlTagTransientHistory, sane::ui::kMsgTagTransientChunk, sizeof(chunk), &chunk);
     chunk.numBlocks = 0;
@@ -266,16 +277,19 @@ void SANE::OnIdle()
   {
     record(packet);
     refPresent = packet.refPresent;
-    mAnalyzer.push(packet.stems, packet.ref, AnalysisPacket::kSize, [&](const sane::analysis::DisplayFrame& frame) {
+    const float* stems = side ? packet.stemsSide : packet.stems;
+    const float* ref = side ? packet.refSide : packet.ref;
+    mAnalyzer.push(stems, ref, AnalysisPacket::kSize, [&](const sane::analysis::DisplayFrame& frame) {
       latest = frame;
       latest.refPresent = packet.refPresent;
+      latest.side = side;
       haveFrame = true;
       // The history strip draws one column per frame, so it gets every one.
       SendControlMsgFromDelegate(kCtrlTagHistory, sane::ui::kMsgTagDisplayFrame, sizeof(latest), &latest);
     });
 
     mTransients.push(
-      packet.stems, packet.ref, AnalysisPacket::kSize,
+      stems, ref, AnalysisPacket::kSize,
       [&](const sane::analysis::EnvelopeBlock& b) {
         if (chunk.numBlocks == sane::ui::TransientChunk::kMaxBlocks)
           sendChunk();
@@ -334,6 +348,31 @@ void SANE::OnIdle()
 #endif
 }
 
+void SANE::SwitchStereoPart(sane::analysis::StereoPart part)
+{
+  // The live analysis mustn't mix mid and side: start it, and the summary, afresh.
+  mAnalysedPart = part;
+  mAnalyzer.reset();
+  mTransients.reset();
+  mSummary.reset();
+  mLastLagSamples = 0;
+  mLastCorrelation = 0.f;
+
+  // A snapshot was analysed both ways: show the other analysis of the same audio, at the same place.
+  mCapture = part == sane::analysis::StereoPart::Side ? mCapturePair.side : mCapturePair.mid;
+  if (mCapture)
+    mSelectedOnset = mCapture->onsetIndexAt(mCursor);
+
+#if IPLUG_EDITOR
+  if (IGraphics* pGraphics = GetUI())
+    for (int tag : {kCtrlTagOverlay, kCtrlTagPhase, kCtrlTagTransient, kCtrlTagHistory, kCtrlTagTransientHistory})
+      if (auto* v = dynamic_cast<sane::ui::ICaptureView*>(pGraphics->GetControlWithTag(tag)))
+        v->ClearLive();
+#endif
+  UpdateCaptureViews();
+  SendSummary();
+}
+
 void SANE::SendSummary()
 {
 #if IPLUG_EDITOR
@@ -358,9 +397,17 @@ void SANE::CaptureNow()
   mShowWhenReady = true;
 
   // Copying the ring is quick; the analysis (a few hundred ms in Release, seconds in Debug) runs on
-  // a worker thread so the editor stays responsive. PollPendingCapture picks up the result.
+  // a worker thread so the editor stays responsive. PollPendingCapture picks up the result. Both the
+  // mid and the side are analysed, so the Mid/Side switch flips a snapshot instantly.
   mPendingCapture = std::async(std::launch::async, [snapshot = mCaptureRing.snapshot()]() mutable {
-    return std::make_shared<const sane::analysis::CaptureAnalysis>(std::move(snapshot));
+    using sane::analysis::CaptureAnalysis;
+    using sane::analysis::StereoPart;
+    const auto shared = std::make_shared<const sane::analysis::CaptureSnapshot>(std::move(snapshot));
+    auto side = std::async(std::launch::async, [shared] { return std::make_shared<const CaptureAnalysis>(shared, StereoPart::Side); });
+    CapturePair pair;
+    pair.mid = std::make_shared<const CaptureAnalysis>(shared, StereoPart::Mid);
+    pair.side = side.get();
+    return pair;
   });
   UpdateCaptureViews();
 }
@@ -369,16 +416,17 @@ void SANE::PollPendingCapture()
 {
   if (!mPendingCapture.valid() || mPendingCapture.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
     return;
-  auto capture = mPendingCapture.get(); // leaves the future invalid
+  auto pair = mPendingCapture.get(); // leaves the future invalid
   const bool discard = mDiscardPendingCapture;
   mDiscardPendingCapture = false;
-  if (discard || capture->numSamples() == 0 || capture->sampleRate() != mCaptureRing.sampleRate())
+  if (discard || pair.mid->numSamples() == 0 || pair.mid->sampleRate() != mCaptureRing.sampleRate())
   {
     UpdateCaptureViews();
     return; // empty, or the sample rate changed while it was being analysed
   }
   // The new snapshot replaces the old one. Show it, unless the user switched to Live meanwhile.
-  mCapture = std::move(capture);
+  mCapturePair = std::move(pair);
+  mCapture = mAnalysedPart == sane::analysis::StereoPart::Side ? mCapturePair.side : mCapturePair.mid;
   if (mShowWhenReady)
     mShowSnapshot = true;
   // Start one second before the end, roughly where whatever prompted the capture happened.
@@ -405,6 +453,7 @@ void SANE::DiscardSnapshot()
 {
   if (mPendingCapture.valid())
     mDiscardPendingCapture = true; // can't cancel the worker, but drop its result
+  mCapturePair = {};
   mCapture.reset();
   mShowSnapshot = false;
   mPlaying = false;

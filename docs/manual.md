@@ -43,11 +43,14 @@ From top to bottom:
 | Part | What it's for |
 |---|---|
 | **View tabs:** Spectrum, Phase, Transients | Click to switch views |
+| **Mid / Side** | Switches what every view and the summary line listen to (see below) |
 | **Level / Residual** (Spectrum view only, top right) | Switches what the Spectrum view compares |
 | **Summary line** | The overall result in a few numbers, the same in every view |
 | **The view**, with a legend above it | The detail |
 | **History strip** | The last few seconds of the view, so you can see what just went by |
 | **Capture bar** | Freeze the last 30 seconds and study them |
+
+**Mid / Side.** SANE normally listens to the **Mid**: left and right added together, what you'd hear in mono. **Side** listens to the difference between left and right instead: the stereo width, reverb and anything panned. Some problems only show up there, such as stems whose stereo image is narrower or wider than the mix, or a channel that's been flipped. Switching clears the live views and the summary line, which then start over. A snapshot remembers both, so you can capture a moment and flip between Mid and Side on it.
 
 The colours mean the same thing in every view:
 
@@ -156,6 +159,8 @@ In a snapshot, every view shows the moment under the cursor, and the time readou
 |---|---|
 | **No reference connected** | Route the original mix to SANE's sidechain input (see [Setting up](#setting-up)) |
 | **Reference input is silent** | The stems are playing but the mix isn't reaching SANE. Check the reference track is playing, unmuted, and sent to the sidechain |
+| **No side signal** (Side) | Left and right are the same in both the stems and the mix: the material is mono, so there's nothing to see in Side. Switch back to Mid |
+| **The reference has no side signal** (Side) | The mix is mono but the stems aren't, or the reference reaches SANE in mono. Check the reference track and its send are stereo |
 | **`--`** in the summary line | Nothing to compare yet. Play some audio |
 | **Skipped … of audio just now** (orange, in the capture bar) | SANE missed a moment of audio because the computer was busy. The views and any capture have a gap there. If it keeps happening, close other programs or raise your DAW's buffer size |
 | **The window doesn't open** | Your graphics driver doesn't support what SANE's window needs. Audio still passes through. Update the graphics driver |
@@ -169,6 +174,8 @@ In a snapshot, every view shows the moment under the cursor, and the time readou
 4. Only then is it the stems themselves.
 
 **The Spectrum view looks perfect, but the null is poor.** Level mode only compares tone. Switch to **Residual**, or look at the **Phase** view: timing and polarity problems don't change the tone.
+
+**The Mid looks fine, but the stems sound wider, narrower or "off" in stereo.** Switch to **Side**. A blue band there means the stems have less stereo width than the mix; red means more.
 
 **Everything matches perfectly, even with the stems muted.** SANE is comparing the stems with themselves. Check that its sidechain gets the original mix, not the stem bus, and that SANE's input channels in your DAW are at their defaults: stems on inputs 1–2, sidechain on 3–4.
 

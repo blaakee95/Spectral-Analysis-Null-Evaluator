@@ -1,5 +1,6 @@
 #include "dsp/analysis/InputTap.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -195,4 +196,98 @@ TEST_CASE ("Tap: splitting a block into pieces gives the same samples", "[tap][d
     }
     CHECK (stems == wholeStems);
     CHECK (ref == wholeRef);
+}
+
+namespace
+{
+/** Runs midSideTap over whole buffers. */
+template <typename Sample>
+void midSide (const std::vector<std::vector<Sample>>& in, const TapChannels& ch, int start, int n, std::vector<float>& stemsMid,
+              std::vector<float>& refMid, std::vector<float>& stemsSide, std::vector<float>& refSide)
+{
+    std::vector<const Sample*> ptrs;
+    for (const auto& c : in)
+        ptrs.push_back (c.data());
+    for (auto* v : { &stemsMid, &refMid, &stemsSide, &refSide })
+        v->assign (static_cast<std::size_t> (n), -99.0f);
+    analysis::midSideTap (ptrs.data(), ch, start, n, stemsMid.data(), refMid.data(), stemsSide.data(), refSide.data());
+}
+} // namespace
+
+TEST_CASE ("Tap: the side is (L - R) / 2, and the mid is exactly the downmix", "[tap][side]")
+{
+    const auto stereo = select (2, { true, true, true, true });
+    std::vector<float> sm, rm, ss, rs;
+
+    SECTION ("anti-phase L and R: invisible in the mid, full level in the side")
+    {
+        midSide<float> ({ { 0.7f }, { -0.7f }, { 0.3f }, { -0.3f } }, stereo, 0, 1, sm, rm, ss, rs);
+        CHECK (sm[0] == 0.0f);
+        CHECK (rm[0] == 0.0f);
+        CHECK (ss[0] == 0.7f);
+        CHECK (rs[0] == 0.3f);
+    }
+    SECTION ("identical L and R have no side")
+    {
+        midSide<float> ({ { 0.5f }, { 0.5f }, { 0.1f }, { 0.1f } }, stereo, 0, 1, sm, rm, ss, rs);
+        CHECK (ss[0] == 0.0f);
+        CHECK (rs[0] == 0.0f);
+    }
+    SECTION ("the sign follows left minus right")
+    {
+        midSide<float> ({ { 1.0f }, { 0.0f }, { 0.0f }, { 0.8f } }, stereo, 0, 1, sm, rm, ss, rs);
+        CHECK (ss[0] == 0.5f);
+        CHECK (rs[0] == -0.4f);
+    }
+    SECTION ("a mid/side pair rebuilds the channels: L = M + S, R = M - S")
+    {
+        midSide<float> ({ { 0.9f }, { -0.2f }, { 0.25f }, { 0.75f } }, stereo, 0, 1, sm, rm, ss, rs);
+        CHECK (sm[0] + ss[0] == Catch::Approx (0.9f));
+        CHECK (sm[0] - ss[0] == Catch::Approx (-0.2f));
+        CHECK (rm[0] + rs[0] == Catch::Approx (0.25f));
+        CHECK (rm[0] - rs[0] == Catch::Approx (0.75f));
+    }
+}
+
+TEST_CASE ("Tap: mono inputs and a missing sidechain have no side", "[tap][side]")
+{
+    std::vector<float> sm, rm, ss, rs;
+    midSide<float> ({ { 0.6f }, { 123.0f }, { -0.2f }, { 456.0f } }, select (2, { true, false, true, false }), 0, 1, sm, rm, ss, rs);
+    CHECK (sm[0] == 0.6f);
+    CHECK (ss[0] == 0.0f); // one channel: nothing to take the difference of (channel 1's contents never leak in)
+    CHECK (rs[0] == 0.0f);
+
+    midSide<float> ({ { 0.6f }, { -0.6f } }, select (2, { true, true }), 0, 1, sm, rm, ss, rs);
+    CHECK (ss[0] == 0.6f);
+    CHECK (rm[0] == 0.0f);
+    CHECK (rs[0] == 0.0f);
+}
+
+TEST_CASE ("Tap: the mid from midSideTap is bit-identical to downmixTap, in pieces too", "[tap][side]")
+{
+    std::vector<std::vector<double>> in (4, std::vector<double> (1000));
+    for (std::size_t c = 0; c < 4; ++c)
+        for (std::size_t i = 0; i < 1000; ++i)
+            in[c][i] = std::sin (0.013 * static_cast<double> (i * (c + 2)));
+    const auto ch = select (2, { true, true, true, true });
+
+    std::vector<float> stems, ref;
+    downmix<double> (in, ch, 0, 1000, stems, ref);
+
+    std::vector<const double*> ptrs;
+    for (const auto& c : in)
+        ptrs.push_back (c.data());
+    std::vector<float> sm (1000), rm (1000), ss (1000), rs (1000);
+    for (int s = 0, step = 1; s < 1000; s += step, step = step * 7 % 300 + 1)
+    {
+        const int n = std::min (step, 1000 - s);
+        analysis::midSideTap (ptrs.data(), ch, s, n, sm.data() + s, rm.data() + s, ss.data() + s, rs.data() + s);
+    }
+    CHECK (sm == stems);
+    CHECK (rm == ref);
+    for (std::size_t i = 0; i < 1000; ++i)
+    {
+        REQUIRE (ss[i] == (static_cast<float> (in[0][i]) - static_cast<float> (in[1][i])) * 0.5f);
+        REQUIRE (rs[i] == (static_cast<float> (in[2][i]) - static_cast<float> (in[3][i])) * 0.5f);
+    }
 }

@@ -33,6 +33,8 @@ class ICaptureView
 public:
   virtual ~ICaptureView() = default;
   virtual void SetCaptureView(const CaptureViewState* state) = 0;
+  /** Forgets the live data shown so far, because the analysed signal changed (Mid to Side or back). */
+  virtual void ClearLive() {}
 };
 
 /** "1:02.345" for a time in seconds. */

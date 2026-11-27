@@ -25,7 +25,15 @@ enum EParams
 {
   kParamDeltaMode = 0, // what the delta views show: 0 = level difference, 1 = null residual
   kParamView,          // which view the editor shows (EView)
+  kParamStereo,        // which part of the stereo signals is analysed (EStereo)
   kNumParams
+};
+
+enum EStereo
+{
+  kStereoMid = 0, // (L + R) / 2
+  kStereoSide,    // (L - R) / 2
+  kNumStereo
 };
 
 enum EDeltaMode
@@ -103,12 +111,14 @@ private:
 #if IPLUG_DSP
 
 private:
-  /** Mono (mid) blocks of both inputs, sample-aligned, sent from the audio thread to OnIdle. */
+  /** Mid and side blocks of both inputs, sample-aligned, sent from the audio thread to OnIdle. */
   struct AnalysisPacket
   {
     static constexpr int kSize = 256;
-    float stems[kSize];
+    float stems[kSize]; // mids
     float ref[kSize];
+    float stemsSide[kSize];
+    float refSide[kSize];
     bool refPresent;
     double songSamplePos;        // song position of stems[0]; < 0 when the transport is stopped or unknown
     std::uint32_t droppedBefore; // packets dropped just before this one (the analysed audio skips here)
@@ -134,6 +144,9 @@ private:
   sane::analysis::SpectrumAnalyzer mAnalyzer;
   sane::analysis::TransientAnalyzer mTransients;
   int mAnalyzerGeneration = -1;
+  sane::analysis::StereoPart mAnalysedPart = sane::analysis::StereoPart::Mid; // what the live analysis is fed (kParamStereo)
+  /** Switches the live analysis, the summary and the snapshot shown to `part`. */
+  void SwitchStereoPart(sane::analysis::StereoPart part);
 
   // Summary readout (main thread only). Like the capture ring, it keeps running with the editor closed.
   sane::analysis::NullSummaryWindow mSummary;
@@ -150,7 +163,13 @@ private:
 
   // Capture (main thread only). The ring always records, even with the editor closed.
   sane::analysis::CaptureRing mCaptureRing;
-  std::shared_ptr<const sane::analysis::CaptureAnalysis> mCapture; // the latest snapshot, kept in either mode
+  /** A snapshot analysed both ways: its mid and side analyses share the snapshot's audio. */
+  struct CapturePair
+  {
+    std::shared_ptr<const sane::analysis::CaptureAnalysis> mid, side;
+  };
+  CapturePair mCapturePair;                                         // the latest snapshot, kept in either mode
+  std::shared_ptr<const sane::analysis::CaptureAnalysis> mCapture; // the part of it shown (mAnalysedPart)
   long long mCursor = 0;
   bool mPlaying = false;
   double mPlaySpeed = 1.0;
@@ -158,7 +177,7 @@ private:
   int mSelectedOnset = -1;
   int mLiveBarTicks = 0; // throttles the capture bar's buffered-seconds refresh while live
   bool mShowSnapshot = false; // the mode: false = Live, true = Snapshot (only with a snapshot)
-  std::future<std::shared_ptr<const sane::analysis::CaptureAnalysis>> mPendingCapture; // analysis in progress
+  std::future<CapturePair> mPendingCapture; // analysis in progress
   bool mShowWhenReady = false;         // switch to Snapshot when the analysis finishes (unless the user went Live)
   bool mDiscardPendingCapture = false; // the sample rate changed while it was running
   void PollPendingCapture();

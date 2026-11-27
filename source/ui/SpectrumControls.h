@@ -170,19 +170,34 @@ inline float drawLegend(IGraphics& g, const IRECT& area, std::initializer_list<L
 }
 
 /** Why the comparison can't be shown, or nullptr: no sidechain, or a silent reference with live stems. */
-inline const char* referenceNotice(bool refPresent, float refPeakDb, float stemsPeakDb)
+/** The notice a view shows instead of (or over) its data, or nullptr. `side`: the side is analysed. */
+inline const char* referenceNotice(bool refPresent, float refPeakDb, float stemsPeakDb, bool side)
 {
   if (!refPresent)
     return "No reference connected: route the reference mix to SANE's sidechain input";
-  if (refPeakDb < analysis::kDeltaGateDb && stemsPeakDb >= analysis::kDeltaGateDb)
-    return "Reference input is silent";
+  const bool refSilent = refPeakDb < analysis::kDeltaGateDb, stemsSilent = stemsPeakDb < analysis::kDeltaGateDb;
+  if (side && refSilent && stemsSilent)
+    return "No side signal: left and right are identical in both inputs (mono)";
+  if (refSilent && !stemsSilent)
+    return side ? "The reference has no side signal (mono)" : "Reference input is silent";
   return nullptr;
 }
 
 inline const char* referenceNotice(const DisplayFrame& f)
 {
   return referenceNotice(f.refPresent, *std::max_element(f.refDb.begin(), f.refDb.end()),
-                         *std::max_element(f.stemsDb.begin(), f.stemsDb.end()));
+                         *std::max_element(f.stemsDb.begin(), f.stemsDb.end()), f.side);
+}
+
+/** An empty frame: every level at the floor. */
+inline void clearFrame(DisplayFrame& f)
+{
+  const bool refPresent = f.refPresent;
+  f = DisplayFrame {};
+  f.stemsDb.fill(analysis::kSpectrumFloorDb);
+  f.refDb.fill(analysis::kSpectrumFloorDb);
+  f.residualDb.fill(analysis::kSpectrumFloorDb);
+  f.refPresent = refPresent;
 }
 
 inline void drawNotice(IGraphics& g, const IRECT& plot, const char* notice)
@@ -204,9 +219,13 @@ public:
   : IControl(bounds, modeParamIdx)
   {
     // Takes the mouse only for the hover readout; clicks do nothing.
-    mFrame.stemsDb.fill(analysis::kSpectrumFloorDb);
-    mFrame.refDb.fill(analysis::kSpectrumFloorDb);
-    mFrame.residualDb.fill(analysis::kSpectrumFloorDb);
+    detail::clearFrame(mFrame);
+  }
+
+  void ClearLive() override
+  {
+    detail::clearFrame(mFrame); // a capture shown is set again right after
+    SetDirty(false);
   }
 
   void OnMsgFromDelegate(int msgTag, int dataSize, const void* pData) override
@@ -446,6 +465,17 @@ public:
       nvgDeleteImage(mVG, mImage);
     if (mCaptureImage > 0 && mVG)
       nvgDeleteImage(mVG, mCaptureImage);
+  }
+
+  void ClearLive() override
+  {
+    std::fill(mLevelDelta.begin(), mLevelDelta.end(), 0.f);
+    std::fill(mResidualRel.begin(), mResidualRel.end(), analysis::kSpectrumFloorDb);
+    std::fill(mLevel.begin(), mLevel.end(), -200.f);
+    std::fill(mPhaseDev.begin(), mPhaseDev.end(), 0.f);
+    std::fill(mCoherence.begin(), mCoherence.end(), 0.f);
+    mWriteCol = 0;
+    RecolorAll();
   }
 
   void OnMsgFromDelegate(int msgTag, int dataSize, const void* pData) override

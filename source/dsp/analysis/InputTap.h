@@ -58,4 +58,27 @@ void downmixTap (const Sample* const* inputs, const TapChannels& channels, int s
         refOut[i] = ref * refScale;
     }
 }
+
+/** Which part of the stereo signals the analysis looks at: the mid (L + R) / 2, which is what a
+    mono listener hears, or the side (L - R) / 2, the difference between left and right. */
+enum class StereoPart
+{
+    Mid,
+    Side
+};
+
+/** Writes both the mid (exactly as downmixTap) and the side, (L - R) / 2, of the stems and the
+    reference. A side with fewer than two channels has no side: it writes zeros. */
+template <typename Sample>
+void midSideTap (const Sample* const* inputs, const TapChannels& channels, int start, int n, float* stemsMid, float* refMid,
+                 float* stemsSide, float* refSide) noexcept
+{
+    downmixTap (inputs, channels, start, n, stemsMid, refMid);
+    const auto side = [&] (const int* chans, int num, float* out) {
+        for (int i = 0; i < n; ++i)
+            out[i] = num == 2 ? (static_cast<float> (inputs[chans[0]][start + i]) - static_cast<float> (inputs[chans[1]][start + i])) * 0.5f : 0.0f;
+    };
+    side (channels.stems, channels.numStems, stemsSide);
+    side (channels.ref, channels.numRef, refSide);
+}
 } // namespace sane::analysis

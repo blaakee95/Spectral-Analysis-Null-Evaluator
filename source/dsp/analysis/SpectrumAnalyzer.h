@@ -34,6 +34,7 @@ struct DisplayFrame
     float hopSeconds = 0.0f;                          ///< time between frames, seconds
     float sampleRate = 0.0f;                          ///< analysis sample rate, Hz
     bool refPresent = true;                           ///< false when no sidechain is connected (set by the caller)
+    bool side = false;                                ///< analysing the side (L - R) / 2 rather than the mid (set by the caller)
 };
 
 /** Centre frequency of display point `i` (log-spaced from kSpectrumMinHz to kSpectrumMaxHz). */

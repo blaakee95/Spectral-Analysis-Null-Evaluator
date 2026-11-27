@@ -1,11 +1,13 @@
 #pragma once
 
+#include "dsp/analysis/InputTap.h"
 #include "dsp/analysis/NullSummary.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -34,13 +36,15 @@ struct CaptureSnapshot
 {
     double sampleRate = 0.0;
     std::vector<float> stems, ref;            ///< mid signals, equal length (a multiple of kCapturePacketSize)
+    std::vector<float> stemsSide, refSide;    ///< side signals, the same length
     std::vector<CapturePacketInfo> packets;   ///< one per kCapturePacketSize samples
 
     std::size_t numSamples() const noexcept { return stems.size(); }
 };
 
-/** Rolling buffer of the last kSeconds of both mid signals, always recording, so a capture can be
-    frozen after the fact. Fed whole packets on the main thread. prepare() allocates; push doesn't. */
+/** Rolling buffer of the last kSeconds of both inputs' mid and side, always recording, so a capture
+    can be frozen after the fact and read either way. Fed whole packets on the main thread.
+    prepare() allocates; push doesn't. */
 class CaptureRing
 {
 public:
@@ -51,6 +55,9 @@ public:
     void reset() noexcept;
 
     /** Appends one packet of kCapturePacketSize samples of each signal. */
+    void push (const float* stems, const float* ref, const float* stemsSide, const float* refSide, const CapturePacketInfo& info) noexcept;
+
+    /** Appends a packet with no side signal (mono content). */
     void push (const float* stems, const float* ref, const CapturePacketInfo& info) noexcept;
 
     std::size_t capacity() const noexcept { return stemsBuf.size(); }
@@ -62,23 +69,26 @@ public:
 
 private:
     double fs = 0.0;
-    std::vector<float> stemsBuf, refBuf;
+    std::vector<float> stemsBuf, refBuf, stemsSideBuf, refSideBuf;
     std::vector<CapturePacketInfo> infoBuf;
     std::size_t nextPacket = 0, filledPackets = 0;
 };
 
-/** Deterministic analysis of a snapshot: every spectrum frame, every 1 ms envelope block and every
-    onset, computed in one pass with the same analyzers as the live views. The same snapshot always
-    gives bit-identical results. Positions are sample indices into the snapshot. */
+/** Deterministic analysis of one part (mid or side) of a snapshot: every spectrum frame, every 1 ms
+    envelope block and every onset, computed in one pass with the same analyzers as the live views.
+    The same snapshot always gives bit-identical results. Positions are sample indices into the
+    snapshot. A snapshot can be shared by its mid and side analyses. */
 class CaptureAnalysis
 {
 public:
-    explicit CaptureAnalysis (CaptureSnapshot snapshot);
+    CaptureAnalysis (std::shared_ptr<const CaptureSnapshot> snapshot, StereoPart part);
+    explicit CaptureAnalysis (CaptureSnapshot snapshot, StereoPart part = StereoPart::Mid);
 
-    double sampleRate() const noexcept { return snap.sampleRate; }
-    std::size_t numSamples() const noexcept { return snap.numSamples(); }
-    double seconds() const noexcept { return snap.sampleRate > 0.0 ? static_cast<double> (numSamples()) / snap.sampleRate : 0.0; }
-    const CaptureSnapshot& snapshot() const noexcept { return snap; }
+    double sampleRate() const noexcept { return snap->sampleRate; }
+    std::size_t numSamples() const noexcept { return snap->numSamples(); }
+    double seconds() const noexcept { return snap->sampleRate > 0.0 ? static_cast<double> (numSamples()) / snap->sampleRate : 0.0; }
+    const CaptureSnapshot& snapshot() const noexcept { return *snap; }
+    StereoPart part() const noexcept { return analysedPart; }
 
     const std::vector<DisplayFrame>& frames() const noexcept { return frameList; }
     const std::vector<EnvelopeBlock>& blocks() const noexcept { return blockList; }
@@ -119,7 +129,8 @@ public:
     std::optional<double> songTimeAt (long long sample) const noexcept;
 
 private:
-    CaptureSnapshot snap;
+    std::shared_ptr<const CaptureSnapshot> snap;
+    StereoPart analysedPart = StereoPart::Mid;
     std::vector<DisplayFrame> frameList;
     std::vector<EnvelopeBlock> blockList;
     std::vector<OnsetEvent> onsetList;
