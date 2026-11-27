@@ -71,7 +71,7 @@ void estimateLag (const std::vector<float>& s, const std::vector<float>& r, int 
     correlation = best / std::sqrt (energyS * energyR);
 }
 
-/** Long-term stem fit per octave band: Re(sum S conj R) / sum |S|^2 over the band's bins, from a
+/** Long-term stem fit per octave band: sum |S|^2 / Re(sum S conj R) over the band's bins, from a
     Hann-windowed STFT (half overlap) over the whole file. The window and overlap cancel in the ratio. */
 std::vector<BandFit> fitBands (const std::vector<float>& s, const std::vector<float>& r, double sampleRate)
 {
@@ -132,7 +132,7 @@ std::vector<BandFit> fitBands (const std::vector<float>& s, const std::vector<fl
         BandFit f;
         f.centreHz = centre;
         f.valid = ps > 0.0 && ps >= kMinRelativePower * pr && toDb (ps * calibration) >= kMinAbsoluteDb && c > 0.0;
-        f.fitDb = f.valid ? 20.0 * std::log10 (c / ps) : 0.0;
+        f.fitDb = f.valid ? 20.0 * std::log10 (ps / c) : 0.0;
         if (f.valid)
         {
             // Whatever else the reference holds (rest = |R - S|^2) is uncorrelated with the stems only on
@@ -194,10 +194,10 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
         report.gainDb = summary.offsetValid ? summary.levelOffsetDb : 0.0;
         report.gainCorrectedNullDb = summary.offsetValid ? summary.offsetRemovedNullDb : summary.nullDb;
 
-        // Stem fit: the same sums, normalised by the stems' energy instead of the reference's.
-        report.energyShareDb = sums.refEnergy > 0.0 ? toDb (sums.stemsEnergy / sums.refEnergy) : analysis::kNullFloorDb;
-        report.stemFitValid = summary.valid && sums.stemsEnergy > 0.0 && sums.cross > 0.0;
-        report.stemFitDb = report.stemFitValid ? 20.0 * std::log10 (sums.cross / sums.stemsEnergy) : 0.0;
+        // For a single stem: the same figures as the plugin's summary in Single stem mode.
+        report.energyShareDb = summary.energyShareDb;
+        report.stemFitValid = summary.valid && summary.fitValid;
+        report.stemFitDb = report.stemFitValid ? summary.stemFitDb : 0.0;
     }
     report.fitBands = fitBands (s, r, stems.sampleRate);
 
@@ -343,7 +343,7 @@ std::string formatReport (const NullReport& rep)
     std::snprintf (buf, sizeof (buf), "Energy share     %+.2f dB (stems energy relative to reference)\n", rep.energyShareDb);
     o << buf;
     if (rep.stemFitValid)
-        std::snprintf (buf, sizeof (buf), "Stem fit         %+.2f dB (gain that best scales the stems onto the reference)\n\n", rep.stemFitDb);
+        std::snprintf (buf, sizeof (buf), "Stem fit         %+.2f dB (stems relative to their content in the reference)\n\n", rep.stemFitDb);
     else
         std::snprintf (buf, sizeof (buf), "Stem fit         --\n\n");
     o << buf;

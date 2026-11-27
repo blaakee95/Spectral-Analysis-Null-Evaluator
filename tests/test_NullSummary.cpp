@@ -191,3 +191,31 @@ TEST_CASE ("A capture summarises the whole snapshot, skipping packets without a 
     // Summed over whole 0.1 s blocks of the packets with a reference.
     CHECK (s.seconds == Approx (static_cast<double> (packets * kCapturePacketSize) / kSampleRate).margin (0.1));
 }
+
+TEST_CASE ("Single stem: energy share and stem fit", "[analysis][summary][fit]")
+{
+    const std::size_t n = 5 * 44100;
+    const auto a = test::noise (n, 0.25f, 31);    // this stem's part of the mix
+    const auto rest = test::noise (n, 0.25f, 32); // everything else
+    const auto mix = test::sum (a, rest);
+
+    const auto clean = summarise (a, mix);
+    CHECK (clean.energyShareDb == Approx (-3.01).margin (0.05));
+    REQUIRE (clean.fitValid);
+    CHECK (clean.stemFitDb == Approx (0.0).margin (0.05));
+
+    const auto partial = summarise (test::scaled (a, 0.5f), mix); // half of it is in another stem
+    REQUIRE (partial.fitValid);
+    CHECK (partial.stemFitDb == Approx (-6.02).margin (0.05));
+
+    const auto extra = summarise (test::sum (a, test::noise (n, 0.25f, 33)), mix); // as much junk as content
+    REQUIRE (extra.fitValid);
+    CHECK (extra.stemFitDb == Approx (6.02).margin (0.05));
+
+    CHECK_FALSE (summarise (test::scaled (a, -1.0f), mix).fitValid); // inverted: no fit
+
+    // The full sum against itself: fit 0, share 0.
+    const auto full = summarise (mix, mix);
+    CHECK (full.energyShareDb == Approx (0.0).margin (1e-9));
+    CHECK (full.stemFitDb == Approx (0.0).margin (1e-9));
+}

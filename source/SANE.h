@@ -23,7 +23,7 @@ const int kNumPresets = 1;
 
 enum EParams
 {
-  kParamDeltaMode = 0, // what the delta views show: 0 = level difference, 1 = null residual
+  kParamDeltaMode = 0, // what the Spectrum view and its history show (EDeltaMode)
   kParamView,          // which view the editor shows (EView)
   kParamStereo,        // which part of the stereo signals is analysed (EStereo)
   kNumParams
@@ -40,6 +40,7 @@ enum EDeltaMode
 {
   kDeltaModeLevel = 0,
   kDeltaModeResidual,
+  kDeltaModeFit, // stem fit: whether the stems hold all of their own sound in the reference, and nothing else
   kNumDeltaModes
 };
 

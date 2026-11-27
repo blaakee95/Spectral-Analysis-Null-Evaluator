@@ -52,6 +52,11 @@ inline constexpr float kOnsetRangeDb = 6.0f;
 /** Signal level range (dBFS above the delta gate) over which history cells fade in from the background. */
 inline constexpr float kFadeRangeDb = 30.0f;
 
+/** Stem fit is shown where the stems' level relative to the mix is at least kFitShownShareDb, fading in
+    until kFitFullShareDb: below that the stems are too small a part of the mix for their fit to mean much. */
+inline constexpr float kFitShownShareDb = -30.0f;
+inline constexpr float kFitFullShareDb = -15.0f;
+
 namespace detail
 {
 inline Rgba mix (Rgba from, Rgba to, float t) noexcept
@@ -98,6 +103,23 @@ inline Rgba phaseColor (float deviationDeg, float coherence, float levelDb) noex
     const float t = std::clamp (deviationDeg / kPhaseRangeDeg, 0.0f, 1.0f);
     const Rgba cell = detail::mix (palette::historyNeutral, palette::historyPhase, std::sqrt (t));
     return detail::mix (palette::background, cell, std::clamp (coherence, 0.0f, 1.0f) * detail::levelVisibility (levelDb));
+}
+
+/** Stem fit: 0 where the stems' level relative to the mix (dB) is below kFitShownShareDb, 1 from kFitFullShareDb. */
+inline float fitVisibility (float shareDb) noexcept
+{
+    return std::clamp ((shareDb - kFitShownShareDb) / (kFitFullShareDb - kFitShownShareDb), 0.0f, 1.0f);
+}
+
+/** History-strip colour for the stem fit (dB), as deltaColor: blue where part of the stems' content is
+    in other stems (negative), red where they have content the mix lacks (positive). Faded where the
+    stems are a small part of the mix (fitVisibility, from `shareDb` = stems - reference) and where the
+    signal is quiet. */
+inline Rgba fitColor (float fitDb, float shareDb, float levelDb) noexcept
+{
+    const float t = std::clamp (fitDb / kDeltaRangeDb, -1.0f, 1.0f);
+    const Rgba cell = detail::mix (palette::historyNeutral, t < 0.0f ? palette::historyQuieter : palette::historyLouder, std::sqrt (std::abs (t)));
+    return detail::mix (palette::background, cell, fitVisibility (shareDb) * detail::levelVisibility (levelDb));
 }
 
 /** Colour of an onset marker for its attack difference (dB): blue when the stems' attack is softer,

@@ -52,6 +52,15 @@ NullSummary summariseNull (const NullSums& sums, double sampleRate) noexcept
         return out;
 
     out.nullDb = ratioDb (sums.residualEnergy / sums.refEnergy);
+    out.energyShareDb = ratioDb (sums.stemsEnergy / sums.refEnergy);
+
+    // Stem fit: the stems relative to their own content in the reference. With r = s + o (o the rest),
+    // cross = stemsEnergy + sum s*o, so the ratio departs from 1 only where s correlates with the rest.
+    if (sums.cross > 0.0 && sums.stemsEnergy > 0.0)
+    {
+        out.fitValid = true;
+        out.stemFitDb = 20.0 * std::log10 (sums.stemsEnergy / sums.cross);
+    }
 
     // Best-fit gain g = cross / refEnergy minimises sum (s - g r)^2. Removing it leaves
     // sum (s / g - r)^2 = stemsEnergy * refEnergy^2 / cross^2 - refEnergy, so relative to the

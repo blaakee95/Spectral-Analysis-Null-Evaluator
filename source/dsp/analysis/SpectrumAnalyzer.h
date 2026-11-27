@@ -2,6 +2,7 @@
 
 #include "dsp/analysis/Fft.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>
@@ -29,6 +30,7 @@ struct DisplayFrame
     std::array<float, kSpectrumPoints> residualDb {}; ///< null residual (stems - reference), dBFS
     std::array<float, kSpectrumPoints> phaseDeg {};   ///< phase of stems relative to reference, -180..180 degrees
     std::array<float, kSpectrumPoints> coherence {};  ///< magnitude-squared coherence, 0..1 (0 where both are silent)
+    std::array<float, kSpectrumPoints> fitDb {};      ///< stem fit, dB, within +-kFitLimitDb (0 where both are silent; see stemFitDb)
     int lagSamples = 0;                               ///< broadband offset: positive when the stems are late
     float correlation = 0.0f;                         ///< signed broadband correlation at that offset; negative = inverted polarity
     float hopSeconds = 0.0f;                          ///< time between frames, seconds
@@ -68,6 +70,25 @@ inline float phaseDeviationDeg (float phaseDeg) noexcept
 {
     const float a = std::fabs (std::remainder (phaseDeg, 360.0f));
     return a > 180.0f ? 360.0f - a : a;
+}
+
+/** Stem fit is reported within +-this many dB. */
+inline constexpr float kFitLimitDb = 40.0f;
+
+/** Stem fit from a band's summed stems power `stemsPower` (sum |S|^2) and cross-spectrum real part
+    `crossRe` (Re sum S conj R): the stems relative to their own content in the reference, 20 log10
+    (stemsPower / crossRe), clamped to +-kFitLimitDb. 0 dB: the stems' content is in the reference as
+    is. Negative: the reference has more of it (part of it is in other stems). Positive: the stems hold
+    content the reference lacks. With no positive correlation (crossRe <= 0) none of the stems lines
+    up with the reference: +kFitLimitDb. With no stems signal: -kFitLimitDb. */
+inline float stemFitDb (double stemsPower, double crossRe) noexcept
+{
+    if (stemsPower <= 0.0)
+        return -kFitLimitDb;
+    if (crossRe <= 0.0)
+        return kFitLimitDb;
+    return static_cast<float> (std::clamp (20.0 * std::log10 (stemsPower / crossRe), -static_cast<double> (kFitLimitDb),
+                                           static_cast<double> (kFitLimitDb)));
 }
 
 /** True when the stems are polarity-inverted relative to the reference. */

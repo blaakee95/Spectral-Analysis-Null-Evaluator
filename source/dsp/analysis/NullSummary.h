@@ -36,6 +36,11 @@ struct NullSummary
     bool offsetValid = false;         ///< the stems correlate positively with the reference (cross > 0)
     double levelOffsetDb = 0.0;       ///< best-fit gain of the stems relative to the reference: 20 log10 (cross / refEnergy)
     double offsetRemovedNullDb = 0.0; ///< the null after dividing the stems by that gain
+
+    // For a single stem (or a few) against the full mix. See .dev/docs/metrics.md, "Stem fit".
+    double energyShareDb = 0.0; ///< 10 log10 (stemsEnergy / refEnergy): the stem's share of the mix's energy
+    bool fitValid = false;      ///< the stems have signal and correlate positively with the reference (cross > 0)
+    double stemFitDb = 0.0;     ///< 20 log10 (stemsEnergy / cross): 0 clean, < 0 part of it is elsewhere, > 0 content the mix lacks
 };
 
 /** Derives the summary from `sums`. Results are clamped to kNullFloorDb. */

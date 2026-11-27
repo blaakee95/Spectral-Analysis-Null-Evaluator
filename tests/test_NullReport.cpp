@@ -258,20 +258,20 @@ TEST_CASE ("Stem fit: a stem against the full mix", "[tools][null][fit]")
         }
     }
 
-    SECTION ("a stem holding only half its part (the rest bled elsewhere) reads +6 dB")
+    SECTION ("a stem holding only half its part (the rest bled elsewhere) reads -6 dB")
     {
         const auto r = analyse (stereo (test::scaled (a, 0.5f), test::scaled (a, 0.5f)), stereo (mix, mix));
         REQUIRE (r.stemFitValid);
-        CHECK (r.stemFitDb == Catch::Approx (6.02).margin (0.05));
+        CHECK (r.stemFitDb == Catch::Approx (-6.02).margin (0.05));
     }
 
-    SECTION ("a stem carrying as much junk as content (not in the mix) reads -6 dB")
+    SECTION ("a stem carrying as much junk as content (not in the mix) reads +6 dB")
     {
         const auto junk = test::noise (n, 0.25f, 13);
         const auto stem = test::sum (a, junk);
         const auto r = analyse (stereo (stem, stem), stereo (mix, mix));
         REQUIRE (r.stemFitValid);
-        CHECK (r.stemFitDb == Catch::Approx (-6.02).margin (0.05));
+        CHECK (r.stemFitDb == Catch::Approx (6.02).margin (0.05));
     }
 
     SECTION ("an inverted stem has no fit")
@@ -301,7 +301,7 @@ TEST_CASE ("Stem fit per octave band", "[tools][null][fit]")
     REQUIRE (fitAt (125.0).valid);
     CHECK (fitAt (125.0).fitDb == Catch::Approx (0.0).margin (0.05));
     REQUIRE (fitAt (2000.0).valid);
-    CHECK (fitAt (2000.0).fitDb == Catch::Approx (6.02).margin (0.05));
+    CHECK (fitAt (2000.0).fitDb == Catch::Approx (-6.02).margin (0.05));
     CHECK_FALSE (fitAt (8000.0).valid); // nothing there in either signal
 }
 

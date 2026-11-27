@@ -106,34 +106,36 @@ def delayed(x, d):
 SECTIONS = [
     ("Matched",
      "Stems = reference. Spectrum: yellow line on the gray outline, no red/blue. Residual: nothing (the null is perfect). "
-     "Phase: flat at 0°, full brightness. Summary: level offset 0.0 dB, null at the floor, timing 0, polarity normal.",
+     "Phase: flat at 0°, full brightness. Summary: Level 0.00 dB, Left over at the floor, Fit 0.0 dB, timing 0, polarity normal.",
      lambda p, rng, n: (p, p)),
     ("+6 dB bell at 1 kHz",
      "Stems = reference through a +6 dB peaking EQ at 1 kHz, Q 1. Spectrum: a red bump centred on 1 kHz, about +6 dB at the top "
      "(hover there), about +2 dB an octave either side, and near 0 by 100 Hz and 4 kHz. Residual: highest at 1 kHz (about 0 dB). "
      "Phase: a small S-shaped swing around 1 kHz (about +18° at 500 Hz, −18° at 2 kHz), otherwise 0°. "
-     "Summary: a small positive level offset.",
+     "Summary: Level about +1.3 dB and Fit about +1.6 dB, both red (the boost is extra sound the reference lacks).",
      lambda p, rng, n: (peaking(p, 1000.0, 6.0, 1.0), p)),
     ("-3 dB level",
      "Stems = reference × −3 dB. Spectrum: an even blue band, −3.0 dB at every frequency. Residual: flat at −10.7 dB "
-     "(the null of a 3 dB error). Phase: flat at 0°. Summary: level offset −3.0 dB, null without offset at the floor.",
+     "(the null of a 3 dB error). Phase: flat at 0°. Summary: Level −3.00 dB, Left over at the floor, Fit −3.0 dB.",
      lambda p, rng, n: (p * 10 ** (-3 / 20), p)),
     (f"Stems late by {DELAY} samples",
      f"Stems = reference delayed by {DELAY} samples ({DELAY / RATE * 1000:.2f} ms). Spectrum (Level): no red/blue (a delay doesn't "
      "change level). Residual: rising with frequency, about −17 dB at 100 Hz, +2 dB at 1 kHz, then a comb of notches "
      f"every {RATE / DELAY / 1000:.2f} kHz. Phase: a straight downward slope (about −80° at 1 kHz), −360° at {RATE / DELAY / 1000:.2f} kHz, "
      "wrapping above, and fading at high frequencies where the phase turns a long way within each band. "
-     f"Summary: timing +{DELAY} samples (red).",
+     f"Summary: timing +{DELAY} samples (red). Level 0.00 dB, but Left over about +5 dB and Fit about +6 dB (red): the offset "
+     "spoils the comparison, so the other figures mean little until the timing is fixed.",
      lambda p, rng, n: (delayed(p, DELAY), p)),
     ("Polarity flipped",
      "Stems = −reference. Spectrum (Level): no red/blue (level ignores phase). Residual: +6 dB everywhere. "
-     "Phase: flat at ±180°. Summary: polarity inverted (red), level offset --.",
+     "Phase: flat at ±180°. Summary: polarity inverted (red), Level 0.00 dB, Left over -- and Fit --.",
      lambda p, rng, n: (-p, p)),
     ("Highs missing above 11 kHz",
      "Stems = reference with everything above 11 kHz removed (faded out from 10 kHz, without phase shift), like a separator "
      "that stops at 11 kHz. Spectrum: no gap below 10 kHz, then a blue shelf from 10 kHz, the yellow line dropping to the floor "
      "above 11 kHz. Residual: nothing below 10 kHz, then 0 dB above 11 kHz (nothing there nulls). Phase: flat at 0°, with no "
-     "curve above 11 kHz (no stems to compare).",
+     "curve above 11 kHz (no stems to compare). Summary: Level about −0.4 dB, Fit 0.0 dB (nothing in the stems is out of place; "
+     "something is missing, which Fit doesn't measure).",
      lambda p, rng, n: (highs_removed(p, 10000.0, 11000.0), p)),
     ("Missing 440 Hz tone",
      "Reference = noise plus a 440 Hz tone at −20 dBFS; stems = the noise alone (a missing instrument). Spectrum: a narrow blue dip "
@@ -143,7 +145,7 @@ SECTIONS = [
      "Hits every 0.5 s over very quiet noise. The reference hits start instantly; the stems' hits fade in over 20 ms. "
      "Transients: a marker on every hit reading about −8 dB (softer), and the yellow line rising later than the gray at each "
      "hit. Spectrum: the stems a few dB below the reference everywhere (the slower attacks carry less energy). Summary: "
-     "level offset about −4 dB.",
+     "Level about −2.8 dB.",
      None),  # built below: needs both versions of the hits
 ]
 

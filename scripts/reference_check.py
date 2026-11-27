@@ -1,9 +1,10 @@
 """Independent check of SANE's spectrum analysis against a numpy reimplementation.
 
 The reimplementation below is written from the spec, .dev/docs/metrics.md ("Spectral delta" and
-"Phase and coherence"), not from the C++. It is run on the same audio as `sane_analyze frames`,
-and the two are compared frame by frame: every display point of every frame, for the stems, the
-reference and the residual levels, phase, coherence, and the broadband offset and correlation.
+"Phase and coherence", "Stem fit"), not from the C++. It is run on the same audio as `sane_analyze
+frames`, and the two are compared frame by frame: every display point of every frame, for the stems,
+the reference and the residual levels, phase, coherence, stem fit, and the broadband offset and
+correlation.
 
     python scripts/reference_check.py                  # synthetic signals at 44.1, 48, 96 and 192 kHz
     python scripts/reference_check.py stems.wav ref.wav  # a pair of renders, e.g. a test song
@@ -35,6 +36,7 @@ POINTS = 256
 MIN_HZ, MAX_HZ = 20.0, 20000.0
 FLOOR_DB = -120.0
 GATE_DB = -90.0
+FIT_LIMIT_DB = 40.0
 BAND_OCTAVES = 1.0 / 6.0
 ATTACK_S, RELEASE_S = 0.010, 0.300
 PHASE_TAU_S = 0.250
@@ -130,7 +132,7 @@ def reference_frames(stems, ref, rate):
     cross_avg = np.zeros(n // 2 + 1, dtype=complex)
     s_avg = np.zeros(n // 2 + 1)
     r_avg = np.zeros(n // 2 + 1)
-    out = {k: [] for k in ("stems", "ref", "residual", "phase", "coherence", "lag", "correlation")}
+    out = {k: [] for k in ("stems", "ref", "residual", "phase", "coherence", "fit", "lag", "correlation")}
 
     for k in range(length // hop):
         end = n + (k + 1) * hop  # the frame ends after the (k+1)-th hop of input
@@ -159,6 +161,13 @@ def reference_frames(stems, ref, rate):
             coh = np.where(silent | (ps * pr <= 0.0), 0.0, np.minimum(1.0, np.abs(c) ** 2 / (ps * pr)))
         out["phase"].append(np.where(silent, 0.0, np.degrees(np.angle(c))))
         out["coherence"].append(coh)
+        # Stem fit: 20 log10(sum |S|^2 / Re sum C), clamped; no positive correlation reads the upper
+        # limit, no stems signal the lower one, and silence 0.
+        with np.errstate(divide="ignore", invalid="ignore"):
+            fit = np.clip(20.0 * np.log10(ps / c.real), -FIT_LIMIT_DB, FIT_LIMIT_DB)
+        fit = np.where(c.real <= 0.0, FIT_LIMIT_DB, fit)
+        fit = np.where(ps <= 0.0, -FIT_LIMIT_DB, fit)
+        out["fit"].append(np.where(silent | bands.above, 0.0, fit))
 
         # Broadband offset: peak |cross-correlation| within a quarter of the FFT size.
         xc = np.fft.irfft(cross_avg, n)
@@ -177,15 +186,15 @@ def reference_frames(stems, ref, rate):
 
 def read_frame_dump(path):
     data = pathlib.Path(path).read_bytes()
-    if data[:8] != b"SANEFRM1":
+    if data[:8] != b"SANEFRM2":
         raise ValueError(f"{path}: not a frame dump")
     frames, points, n, hop = struct.unpack_from("<4I", data, 8)
     (rate,) = struct.unpack_from("<d", data, 24)
-    rec = np.dtype([("arrays", "<f4", (5, points)), ("lag", "<i4"), ("correlation", "<f4")])
+    rec = np.dtype([("arrays", "<f4", (6, points)), ("lag", "<i4"), ("correlation", "<f4")])
     recs = np.frombuffer(data, dtype=rec, count=frames, offset=32)
     a = recs["arrays"].astype(float)
     return {
-        "stems": a[:, 0], "ref": a[:, 1], "residual": a[:, 2], "phase": a[:, 3], "coherence": a[:, 4],
+        "stems": a[:, 0], "ref": a[:, 1], "residual": a[:, 2], "phase": a[:, 3], "coherence": a[:, 4], "fit": a[:, 5],
         "lag": recs["lag"].astype(int), "correlation": recs["correlation"].astype(float),
     }, n, hop, rate
 
@@ -287,13 +296,14 @@ def synthetic_cases(rate, seconds=3.0):
         "gated tones, one missing": ((tones - 0.2 * np.sin(2 * np.pi * 3150.0 * t)) * gate, tones * gate),
         "stereo (mid only)": (np.vstack([noise + other, noise - other]), np.vstack([noise, noise])),
         "near the gate": (10 ** (-88 / 20) * noise / 0.2, 10 ** (-93 / 20) * other / 0.2),
+        "single stem, part of the mix": (0.5 * noise + 0.1 * other[::-1], noise + other),
     }
 
 
 # ------------------------------------------------------------------------------------------
 # Comparison
 
-TOL = {"db": 0.01, "phase": 0.1, "coherence": 1e-3, "correlation": 1e-3}
+TOL = {"db": 0.01, "phase": 0.1, "coherence": 1e-3, "correlation": 1e-3, "fit": 0.01}
 
 
 def compare(ours, theirs):
@@ -333,6 +343,12 @@ def compare(ours, theirs):
         return np.abs(x - GATE_DB) < 0.01
     borderline = near_gate(o["stems"]) | near_gate(o["ref"]) | near_gate(s["stems"]) | near_gate(s["ref"])
     report("coherence", o["coherence"] - s["coherence"], ~borderline, TOL["coherence"], "")
+    # Stem fit: where it's well defined (some correlation, well above the gate, inside the limits);
+    # elsewhere it is a ratio of near-cancelling sums, and only its clamped value is checked.
+    defined = (o["coherence"] > 0.05) & (o["ref"] > -80.0) & (o["stems"] > -80.0) & (np.abs(o["fit"]) < FIT_LIMIT_DB - 1.0)
+    report("stem fit", o["fit"] - s["fit"], defined & ~borderline, TOL["fit"], "dB")
+    pinned = (np.abs(o["fit"]) == FIT_LIMIT_DB) & (o["coherence"] > 0.05) & ~borderline
+    report("fit limits", o["fit"] - s["fit"], pinned, TOL["fit"], "dB")
 
     # Broadband offset: wherever there is a clear correlation peak.
     mask = np.abs(o["correlation"]) > 0.3

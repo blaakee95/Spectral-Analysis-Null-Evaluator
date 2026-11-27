@@ -14,45 +14,50 @@ Lower is better: -inf is a perfect null. Results are clamped to -200 dB. A missi
 ### Summary readout (`dsp/analysis/NullSummary`)
 One line above every view with the broadband figures, so a problem that affects the whole mix reads at a glance. Over the stems `s` and reference `r` (mid or side, as the Mid/Side switch selects), it keeps four sums: Σs², Σr², Σs·r and Σ(s − r)².
 
-    level offset        = 20 · log10( Σs·r / Σr² )                   best-fit gain of the stems, dB
-    null                = 10 · log10( Σ(s − r)² / Σr² )              as the null residual above
-    null without offset = 10 · log10( Σs² · Σr² / (Σs·r)² − 1 )      the null after dividing the stems by that gain
+    level      = 10 · log10( Σs² / Σr² )                     the stems' energy against the reference's
+    left over  = 10 · log10( Σs² · Σr² / (Σs·r)² − 1 )       what the stems don't account for, relative to what they do
+    fit        = 20 · log10( Σs² / Σs·r )                    the stems against their own content in the reference (see "Stem fit")
 
-- **Level offset** is the gain that, applied to the reference, best matches the stems (least squares). Uncorrelated error doesn't move it, so it measures only a real level difference. Red when it's +0.5 dB or more, blue at −0.5 dB or less.
-- **Null without offset** is what's left once the level offset is removed: separation residual, timing and phase errors. When the plain null is much worse than this, the level offset dominates it. Love Come Down's stems sum +2.5 dB hot: null −9.5 dB, null without offset −29 dB.
-- **Timing** and **polarity** are the broadband offset and polarity from the Phase tab (the latest spectrum frame, or the frame at the cursor in a snapshot). Red when the offset isn't 0 or the polarity is inverted. The level and null figures are taken at zero offset, so with a timing offset they include its damage.
+Every figure reads correctly whether the main input carries all the stems or only some of them (one stem, or a few). There is no mode to set.
+
+- **Level** (`energyShareDb`): for all the stems, the level offset. It matches the least-squares gain below to within the residual's share: Love Come Down +2.50 dB against +2.49, Hangar 18 −0.04 dB both. For one stem, its share of the mix: Hangar 18's rhythm guitars −12.1 dB. Red when it's +0.5 dB or more, blue at −0.5 dB or less.
+- **Left over** (`offsetRemovedNullDb`): what the reference holds that the stems, scaled to their best-fit gain, don't account for, relative to what they do (1/ρ² − 1, with ρ the correlation). For all the stems it's the null with the level offset removed: separation residual, timing and phase errors. Love Come Down −29 dB, Hangar 18 −29 dB. For one stem it's the rest of the mix relative to the stem's part: Love Come Down's bass +4.5 dB. Not shown (`--`) with inverted polarity.
+- **Fit** (`stemFitDb`): see "Stem fit" below. For all the stems it reads about the same as Level. Blue at −1 dB or less, red at +1 dB or more.
+- **Timing** and **polarity** are the broadband offset and polarity from the Phase tab (the latest spectrum frame, or the frame at the cursor in a snapshot). Red when the offset isn't 0 or the polarity is inverted. The other figures are taken at zero offset, so with a timing offset they include its damage. The calibration project's 10-sample section reads Left over +4.7 dB and Fit +6.0 dB.
 - **Span:** live, the last 10 s of signal, in 0.1 s blocks. Blocks where both signals are below −90 dBFS are skipped, so the figures hold through silence and a stopped transport. While the window fills it says how much it covers ("Last 3.2 s"). In a snapshot, the whole capture.
-- **Gates:** no figures (`--`) while the reference RMS over the span is below −60 dBFS, or without a sidechain. Audio received without a sidechain is left out. With inverted polarity (Σs·r ≤ 0) there's no meaningful gain, so only the null is shown (a pure flip reads +6 dB).
+- **Gates:** no figures (`--`) while the reference RMS over the span is below −60 dBFS, or without a sidechain. Audio received without a sidechain is left out. With inverted polarity (Σs·r ≤ 0) Left over and Fit aren't defined, so only Level is shown.
 
-`sane_analyze` reports the same figures over the whole file as "Best-fit gain" and "Null after gain" (computed by the same code), so the readout and `render_check.py` agree.
+`NullSummary` also computes, and `sane_analyze` reports, the least-squares **best-fit gain** 20 · log10( Σs·r / Σr² ) and the plain **null** 10 · log10( Σ(s − r)² / Σr² ). `render_check.py` baselines use them. The readout doesn't show them: on a single stem the best-fit gain reads about twice its share in dB (−20 dB of energy shows as about −41 dB), and the plain null reads the rest of the mix. `sane_analyze` reports Level as "Energy share" and Left over as "Null after gain", from the same code as the readout.
 
-### Stem fit (`sane_analyze` only, for now)
-For comparing **one stem, or a subset of stems**, against the full mix. On a single stem the figures above change meaning: the level offset reads about twice the stem's energy share in dB (−20 dB of energy shows as about −41 dB), and the nulls read the rest of the mix, not an error. `sane_analyze null` reports two figures for this case, from the same sums:
+### Stem fit (`NullSummary`, `SpectrumAnalyzer`, `sane_analyze`)
+For checking **one stem, or a few**, against the full mix. Put SANE on the stem (or a bus of a few stems) with the mix on the sidechain; nothing needs switching. The summary's Level then reads the stem's share of the mix, and Fit reads whether the stem holds all of its own sound and nothing else:
 
-    energy share = 10 · log10( Σs² / Σr² )        the stem's energy relative to the mix
-    stem fit     = 20 · log10( Σs·r / Σs² )       the gain that best scales the stem onto the mix
+    stem fit = 20 · log10( Σs² / Σs·r )       the stem against its own content in the mix
 
-Write the mix as r = s + o, with o the other stems plus anything not separated. The fit gain is then 1 + Σs·o / Σs²: it measures how the stem correlates with *everything else*.
+Write the mix as r = s + o, with o the other stems plus anything not separated. Then Σs·r = Σs² + Σs·o, so the fit departs from 0 only where the stem correlates with *everything else*.
 
 - **0 dB:** the stem's content is in the mix as is, and nothing else carries any of it. A clean stem.
-- **Positive:** other stems carry content correlated with this one. Where some content is split between stems, the stem holds about 1 / gain of it: +6 dB means half, +20 dB a tenth. A large fit where the stem's share is small means the stem holds a faint copy (bleed) of something louder elsewhere. A moderate fit where the stem is strong means part of its own instrument ended up in another stem.
-- **Negative:** the stem holds content the mix doesn't have, which the other stems cancel: separation residual and artifacts.
-- **Not shown (`--`):** the stem correlates negatively with the mix (cancellation outweighs content), or it has no signal there.
+- **Negative (blue):** other stems carry content correlated with this one. Where some content is split between stems, this stem holds about 10^(fit/20) of it: −6 dB means half, −20 dB a tenth. A strongly negative fit where the stem's share is small means the stem holds a faint copy (bleed) of something louder elsewhere. A moderately negative fit where the stem is strong means part of its own instrument ended up in another stem.
+- **Positive (red):** the stem holds content the mix doesn't have, which the other stems cancel: separation residual and artifacts.
+- With no positive correlation (Σs·r ≤ 0) there's no fit. The summary and `sane_analyze` show `--`, and the per-frequency value is +40 dB (none of the stem lines up with the mix).
+- Missing content doesn't move the fit. Stems that lack the highs read 0 dB there, because what they hold is in the mix as is; the Level and Residual views show what's missing.
 
-Read each figure relative to the **full stem sum's own fit**, which is 0 dB for stems that sum to the mix. Love Come Down's stems sum +2.5 dB hot, so its full sum, and every clean stem, reads −2.5 dB.
+Read each figure relative to the **full stem sum's own fit**, which is 0 dB for stems that sum to the mix. Love Come Down's stems sum +2.5 dB hot, so its full sum, and every clean stem, reads +2.5 dB, the same as its Level.
 
-**Per octave band:** fit = Re(Σ S·conj R) / Σ|S|² over the band's FFT bins and over the whole file. This uses a Hann-windowed STFT at half overlap, the FFT size as in the spectrum below. A band counts as empty (`--`) where the stem is more than 100 dB below the mix there, or below −110 dBFS. Each band also gets an **uncertainty**: the rest of the mix is uncorrelated with the stem only on average, which leaves a random term with standard deviation √(Σ|S|² · rest / 2K) in the cross sum. Here rest = Σ|R − S|², and K = bins × frames / 2 counts the independent estimates. On independent noise this predicts the measured scatter to within about 25%. It grows as the stem's share of the band shrinks and in the low bands, which hold few bins: for a stem at half the mix over 5 s, about 0.5 dB at 31 Hz and 0.1 dB at 1 kHz.
+**Per display point** (`DisplayFrame::fitDb`, `stemFitDb()`): from the Phase analysis's averaged cross-spectrum and stem power over the point's band (τ = 250 ms), fit = 20 · log10( Σ|S|² / Re Σ C ), clamped to ±40 dB. With Re Σ C ≤ 0 it reads +40 dB, and with no stem power −40 dB. It's 0 where both signals are below the −90 dBFS gate, and above Nyquist, as phase and coherence are. `reference_check.py` checks it to 0.01 dB where coherence is above 0.05 and both levels are above −80 dB, and checks the clamped values exactly.
 
-What the test songs show (`.dev/docs/dev-environment.md`, "Test songs"):
+**Display:** the Spectrum view's third mode, **Fit** (`kParamDeltaMode` = 2), plots it on ±24 dB around 0. It fills blue below 0 and red above. It fades with the stems' level relative to the reference at each point: hidden below −30 dB, full from −15 dB (`ui::fitVisibility`), and faded near silence like the other views. Its history strip uses the delta colours (±12 dB) with the same fading. Hovering shows the point's level relative to the reference, and the fit.
 
-| Song, stem | Share | Fit | What it means |
+**Uncertainty:** the rest of the mix is uncorrelated with the stem only on average, which leaves a random term with standard deviation √(Σ|S|² · rest / 2K) in the cross sum. Here rest = Σ|R − S|², and K counts the independent estimates. For `sane_analyze`'s octave bands (over the whole file, Hann-windowed STFT at half overlap) K = bins × frames / 2, which predicts the scatter measured on independent noise to within about 25%. It grows as the stem's share of the band shrinks and in the low bands, which hold few bins: for a stem at half the mix over 5 s, about 0.5 dB at 31 Hz and 0.1 dB at 1 kHz. The live per-point fit averages only about 250 ms over a 1/6-octave band, so it's far noisier, hence the fading by share.
+
+`sane_analyze null` reports the share and fit overall and per octave band, with each band's uncertainty, and `render_check.py --stems` tabulates them for every stem of a test project. What the test songs show (`.dev/docs/dev-environment.md`, "Test songs"):
+
+| Song, stem | Level (share) | Fit | What it means |
 |---|---|---|---|
-| Hangar 18, bass / drums | −5.9 / −7.3 dB | +0.6 / +0.7 dB | Mostly clean; their 2–8 kHz parts are partly in other stems (fit +3 to +8 dB). |
-| Hangar 18, rhythm guitars | −12.1 dB | +4.5 dB | About 60% of the rhythm guitar is in this stem; the rest is elsewhere, most likely in lead guitars (+1.9 dB). |
-| Hangar 18, other | −15.3 dB | −12.4 dB | Mostly separation residual that cancels against the other stems. |
-| Love Come Down, keys | −42 dB | +18 dB (−2.5 is clean) | The keys are almost entirely in "other". |
-
-It isn't in the plugin yet. The Phase analysis already averages the cross-spectrum and the stems' power per bin, so a live per-band fit would cost little.
+| Hangar 18, bass / drums | −5.9 / −7.3 dB | −0.6 / −0.7 dB | Mostly clean; their 2–8 kHz parts are partly in other stems (fit −3 to −8 dB). |
+| Hangar 18, rhythm guitars | −12.1 dB | −4.5 dB | About 60% of the rhythm guitar is in this stem; the rest is elsewhere, most likely in lead guitars (−1.9 dB). |
+| Hangar 18, other | −15.3 dB | +12.4 dB | Mostly separation residual that cancels against the other stems. |
+| Love Come Down, keys | −42 dB | −18 dB (+2.5 is clean) | The keys are almost entirely in "other". |
 
 ### Spectral delta (`dsp/analysis/SpectrumAnalyzer`)
 Shows *where in frequency* the stem sum and the reference differ. The tap (`dsp/analysis/InputTap`, `midSideTap`) forms each input's mid, `(L + R) / 2`, and side, `(L − R) / 2`, on the audio thread; the analysis runs on the main thread, so the audio path is unaffected. It takes the first two connected channels of the main bus as the stems and of the sidechain bus as the reference; a side with one channel passes it at full level as the mid and has no side (zeros), and a missing sidechain gives silence and the "No reference connected" notice.
@@ -67,7 +72,7 @@ Shows *where in frequency* the stem sum and the reference differ. The tap (`dsp/
 - **Peak-reading, by design:** the fast attack and slow release in dB make the curves follow the peaks of a fluctuating level rather than its average power, which keeps them lively and readable. Steady tones read their exact level (T5). Noise-like content (hiss, cymbals, reverb tails, separation artifacts) reads above its average power, more in narrow bands where the level fluctuates more: white noise reads +1.5 to +2.8 dB high below 1 kHz and +0.4 to +1.0 dB above 5 kHz, so noisy material is drawn tilted by about 2 dB. Deltas between two signals that fluctuate alike are unaffected (T1–T4). Decided on 2026-11-26 to keep this rather than smooth power with symmetric time constants (which would read the true level but look sluggish). `tests/test_SpectrumAccuracy.cpp` T6 guards the size of the effect; if a change moves it, update these figures and the user manual.
 - **Floor:** -120 dBFS.
 
-Two deltas are shown, selected by the *Level / Residual* switch:
+Two deltas are shown, selected by the *Level / Residual / Fit* switch (Fit is under "Stem fit" above):
 
     level delta    = stems_dB - reference_dB                 (signed)
     residual depth = residual_dB - reference_dB,  residual = FFT(stems - reference)

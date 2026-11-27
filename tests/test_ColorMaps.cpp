@@ -69,3 +69,16 @@ TEST_CASE ("Onset colour follows the attack difference", "[colors]")
     const Rgba softer = ui::onsetColor (-2.0f);
     CHECK (softer.b > softer.r);
 }
+
+TEST_CASE ("Fit colour uses the delta hues and fades where the stems are a small part", "[colors][fit]")
+{
+    const float strong = ui::kFitFullShareDb + 1.0f;
+    CHECK (ui::fitColor (0.0f, strong, kLoud) == ui::palette::historyNeutral);
+    CHECK (ui::fitColor (-ui::kDeltaRangeDb, strong, kLoud) == ui::palette::historyQuieter); // part of it is elsewhere
+    CHECK (ui::fitColor (ui::kDeltaRangeDb, strong, kLoud) == ui::palette::historyLouder);   // content the mix lacks
+    CHECK (ui::fitColor (-12.0f, ui::kFitShownShareDb - 1.0f, kLoud) == ui::palette::background);
+    CHECK (ui::fitVisibility (ui::kFitShownShareDb) == 0.0f);
+    CHECK (ui::fitVisibility (ui::kFitFullShareDb) == 1.0f);
+    CHECK (ui::fitVisibility (-20.0f) > 0.0f);
+    CHECK (ui::fitVisibility (-20.0f) < 1.0f);
+}

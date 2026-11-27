@@ -18,7 +18,7 @@
 SANE::SANE(const InstanceInfo& info)
 : iplug::Plugin(info, MakeConfig(kNumParams, kNumPresets))
 {
-  GetParam(kParamDeltaMode)->InitEnum("Delta view", kDeltaModeLevel, {"Level", "Residual"});
+  GetParam(kParamDeltaMode)->InitEnum("Delta view", kDeltaModeLevel, {"Level", "Residual", "Fit"});
   GetParam(kParamView)->InitEnum("View", kViewSpectrum, {"Spectrum", "Phase", "Transients"});
   GetParam(kParamStereo)->InitEnum("Mid/Side", kStereoMid, {"Mid", "Side"});
 
@@ -73,10 +73,6 @@ SANE::SANE(const InstanceInfo& info)
                                                     kParamView, {"Spectrum", "Phase", "Transients"}, "", tabStyle));
     pGraphics->AttachControl(new IVTabSwitchControl(header.GetReducedFromLeft(80.f + 330.f + 20.f).GetFromLeft(130.f).GetCentredInside(130.f, 28.f),
                                                     kParamStereo, {"Mid", "Side"}, "", tabStyle));
-    pGraphics->AttachControl(new IVTabSwitchControl(header.GetFromRight(220.f).GetCentredInside(220.f, 28.f), kParamDeltaMode,
-                                                    {"Level", "Residual"}, "", tabStyle),
-                             kCtrlTagDeltaModeSwitch);
-
     // The views share the main area and the strip below it; UpdateViewVisibility shows one set.
     pGraphics->AttachControl(new SummaryControl(summary), kCtrlTagSummary);
     pGraphics->AttachControl(new SpectrumOverlayControl(overlay, kParamDeltaMode), kCtrlTagOverlay);
@@ -85,6 +81,13 @@ SANE::SANE(const InstanceInfo& info)
                              kCtrlTagTransient);
     pGraphics->AttachControl(new DeltaHistoryControl(history, kParamDeltaMode), kCtrlTagHistory);
     pGraphics->AttachControl(new TransientHistoryControl(history), kCtrlTagTransientHistory);
+
+    // Level / Residual / Fit belongs to the Spectrum view, so it sits in that view's legend row, at the
+    // right (attached after the overlay, so it's on top of it and takes the clicks).
+    pGraphics->AttachControl(new IVTabSwitchControl(overlay.GetFromTop(18.f).GetReducedFromRight(4.f).GetFromRight(210.f), kParamDeltaMode,
+                                                    {"Level", "Residual", "Fit"}, "",
+                                                    tabStyle.WithValueText(IText(12.f, COLOR_WHITE, "Roboto-Regular"))),
+                             kCtrlTagDeltaModeSwitch);
 
     CaptureBarControl::Callbacks callbacks;
     callbacks.capture = [this] { CaptureNow(); };
@@ -121,6 +124,7 @@ void SANE::UpdateViewVisibility()
   pGraphics->GetControlWithTag(kCtrlTagTransient)->Hide(view != kViewTransients);
   pGraphics->GetControlWithTag(kCtrlTagDeltaModeSwitch)->Hide(view != kViewSpectrum);
   pGraphics->GetControlWithTag(kCtrlTagTransientHistory)->Hide(view != kViewTransients);
+
 
   IControl* history = pGraphics->GetControlWithTag(kCtrlTagHistory);
   history->Hide(view == kViewTransients);

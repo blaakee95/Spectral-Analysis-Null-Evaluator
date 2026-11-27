@@ -12,6 +12,7 @@ SANE checks stems against the mix they came from. Use it to find out whether a s
 - [Spectrum view](#spectrum-view)
 - [Phase view](#phase-view)
 - [Transients view](#transients-view)
+- [Checking a single stem](#checking-a-single-stem)
 - [Capture bar](#capture-bar)
 - [Messages](#messages)
 - [Troubleshooting](#troubleshooting)
@@ -34,7 +35,7 @@ You hear the stems, unchanged. SANE only watches.
 Good to know:
 - Effects on the stem bus **after** SANE don't affect what it shows. Effects **before** it do.
 - An effect with delay on only one of the two tracks (a lookahead limiter, for example) shows up as a timing difference.
-- SANE hears the stems added together. It shows *that* and *where* they differ from the mix, but not *which* stem is responsible.
+- SANE hears the stems added together. It shows *that* and *where* they differ from the mix, but not *which* stem is responsible. To check stems one at a time, see [Checking a single stem](#checking-a-single-stem).
 
 ## The window at a glance
 
@@ -44,7 +45,7 @@ From top to bottom:
 |---|---|
 | **View tabs:** Spectrum, Phase, Transients | Click to switch views |
 | **Mid / Side** | Switches what every view and the summary line listen to (see below) |
-| **Level / Residual** (Spectrum view only, top right) | Switches what the Spectrum view compares |
+| **Level / Residual / Fit** (Spectrum view only, at the right of its legend) | Switches what the Spectrum view compares |
 | **Summary line** | The overall result in a few numbers, the same in every view |
 | **The view**, with a legend above it | The detail |
 | **History strip** | The last few seconds of the view, so you can see what just went by |
@@ -66,20 +67,20 @@ The colours mean the same thing in every view:
 
 The line above the view sums up the last 10 seconds of playback, for example:
 
-**Last 10 s:  Level offset +2.49 dB   Null −9.5 dB   Null without offset −29.2 dB   Timing +0 smp (+0.00 ms)   Polarity normal**
+**Last 10 s:  Level +2.50 dB   Left over −29.2 dB   Fit +2.5 dB   Timing +0 smp (+0.00 ms)   Polarity normal**
 
-| Figure | What it tells you | Good result |
+| Figure | What it tells you | Good result (all the stems) |
 |---|---|---|
-| **Level offset** | Whether the stems are louder (+) or quieter (−) than the mix overall. Red or blue when it's half a dB or more. | 0 dB |
-| **Null** | How completely the stems cancel the mix when one is subtracted from the other. The lower the number, the closer the match. | as low as possible |
-| **Null without offset** | The same, after allowing for the level offset. | as low as possible |
+| **Level** | How loud the stems are against the mix overall: louder (+) or quieter (−). Red or blue when it's half a dB or more. | 0 dB |
+| **Left over** | How much of the mix the stems don't account for, once their level is allowed for. The lower the number, the closer the match. | as low as possible |
+| **Fit** | Whether the stems hold their own sound and nothing else. With all the stems it reads about the same as Level; it's mainly for [checking a single stem](#checking-a-single-stem). | same as Level |
 | **Timing** | Whether the stems are late (+) or early (−). Red when they aren't in time. | 0 |
 | **Polarity** | INVERTED (in red) means the stems are upside down relative to the mix. | normal |
 
 **How to read it:**
-- If **Null** is much worse than **Null without offset**, the level is the main problem. Fix the gain first.
-- If they're about the same, what's left is the stems themselves: separation artifacts or missing parts.
-- Any red in Timing or Polarity is a routing or export problem. Fix it before judging anything else (see [Troubleshooting](#troubleshooting)).
+- Any red in Timing or Polarity is a routing or export problem. Fix it before judging anything else: an offset of even a sample spoils Left over and Fit (see [Troubleshooting](#troubleshooting)).
+- If **Level** is off, fix the gain first.
+- **Left over** is then what's wrong with the stems themselves: separation artifacts, missing parts, smeared timing.
 
 It keeps showing the last result when you stop playback. While you're in a snapshot, it covers the whole snapshot. It shows `--` until there's something to compare.
 
@@ -87,12 +88,13 @@ It keeps showing the last result when you stop playback. While you're in a snaps
 
 **What you see:** the mix's frequency content as a gray area, and the stems' as a yellow line, from low (left) to high (right). Below it, the history strip shows the same thing over the last several seconds, with time running left to right and low frequencies at the bottom.
 
-**Controls:** the **Level / Residual** switch at the top right, and the mouse:
+**Controls:** the **Level / Residual / Fit** switch at the right of the legend, and the mouse:
 
 - **Hover** over the graph to read exact values. A line marks the frequency under the mouse, and a box shows that frequency, the mix's and the stems' levels there, and the difference between them: positive (red) when the stems are louder, negative (blue) when they're quieter (or, in Residual mode, how far the leftover is below the mix). It shows the values exactly as drawn, so it works the same on a snapshot.
 
 - **Level:** the space between the yellow line and the gray area is filled **red** where the stems are louder and **blue** where they're quieter. Use it to find frequency ranges the stems have lost or gained: a blue low end means the stems are missing bass. An even, thin band of one colour all the way across is just a level offset.
 - **Residual:** shows, in **orange**, what's left when the stems are subtracted from the mix. The less orange, the better. Unlike Level, this also shows timing and polarity problems: the stems can have the right tone but still fail to cancel.
+- **Fit:** for [checking a single stem](#checking-a-single-stem). It shows, at each frequency, whether the stem holds its own sound and nothing else: **blue** below the middle line where part of it is in other stems, **red** above where the stem has sound the mix doesn't. With all the stems, it mostly shows the level difference.
 
 **History strip:** red and blue (or orange in Residual mode) cells for the last 8–9 seconds. The scale at the right shows how strong each colour is. Quiet passages fade out.
 
@@ -124,11 +126,36 @@ It keeps showing the last result when you stop playback. While you're in a snaps
 **Reading it:**
 - Stem separators often soften attacks, so look for markers that keep reading negative.
 - **Pre-echo** is sound in the stems just *before* a hit, a smeared transient.
-- If the stems are louder overall, every attack reads louder by the same amount. Check the summary line's level offset first.
+- If the stems are louder overall, every attack reads louder by the same amount. Check the summary line's Level first.
 
 **History strip:** the hits of the last 8 seconds as bars, **up and red** for harder attacks and **down and blue** for softer ones. An **orange dot** marks a hit with pre-echo.
 
 SANE hears the stems added together, so if one stem loses part of an attack and another stem picks it up, the sum looks fine.
+
+## Checking a single stem
+
+Checking all the stems together tells you whether they add back up to the mix. Checking **one stem**, or a few, against the mix tells you two other things: **how much of the mix it is**, and **whether it holds all of its own sound and nothing else**. For example, whether part of the rhythm guitar ended up in the lead guitar stem, or whether the "other" stem is mostly separation leftovers.
+
+**Setting up:** insert SANE on the stem's track (or on a bus with just the stems you want to check), and keep the original mix on SANE's sidechain. Nothing needs switching: every view and figure works the same way. With the usual setup, you can also just mute the other stems on the bus.
+
+**Reading the summary line:**
+- **Level** is how much of the mix this stem is: 0 dB would be all of it, −6 dB about a quarter, −20 dB a small part. It's blue, because the stem is quieter than the mix.
+- **Left over** is the rest of the mix, compared with this stem's part. It's high for a single stem; that's expected, not a fault.
+- **Fit** is the one to watch. **0 dB** is a clean stem. **Negative (blue):** some of this stem's sound is in other stems too; at −6 dB it holds about half of it. **Positive (red):** the stem has sound the mix doesn't have, such as separation leftovers that the other stems cancel out.
+- Timing and polarity work as before, for this stem against the mix.
+
+**Reading the views:**
+- **Spectrum, Level:** the yellow line inside the gray area shows where in frequency the stem lives and how much of the mix it is there. It's mostly blue, because the stem is quieter than the mix; the less blue, the more of the mix the stem is at that frequency. Red means the stem is *louder* than the mix there, which only happens when the other stems cancel some of it.
+- **Spectrum, Residual:** the rest of the mix, without this stem.
+- **Spectrum, Fit:** the fit at each frequency. It fades out where the stem is too small a part of the mix to judge. It also moves around more than the summary's figure, because it covers a shorter time, so take a snapshot and scrub through it for a steadier picture.
+- **Phase:** as before. The line is fainter where the stem is a smaller part of the mix.
+- **Transients:** the number on each hit is **how much of that hit is this stem**: around 0 dB the hit is this stem's, and well below that it belongs to another instrument.
+
+**Good to know:**
+- If all the stems together don't match the mix's level, every stem's fit is off by the same amount. Check the full sum first: if its Level is +2.5 dB, a clean stem reads a fit of about +2.5 dB.
+- A strongly negative fit where a stem is only a small part of the mix usually means the stem holds a faint copy of something louder elsewhere, like cymbals leaking into the bass stem.
+- Fit doesn't notice sound that's *missing* from a stem, only sound that's in the wrong place. Use the Level and Residual views for what's missing.
+- Fit needs the stem to play along with the original. It means nothing for a newly recorded part. For that, compare the shapes in the Level view instead.
 
 ## Capture bar
 
@@ -167,13 +194,13 @@ In a snapshot, every view shows the moment under the cursor, and the time readou
 
 ## Troubleshooting
 
-**The null is poor everywhere.** Work down the summary line:
+**The stems don't match the mix anywhere.** Work down the summary line:
 1. **Polarity INVERTED:** flip the polarity of the stems or of the mix track.
 2. **Timing isn't 0:** something delays one of the tracks. Look for an effect with delay on only one of them, a track offset, or stems exported from a different start point.
-3. **Level offset:** the stems are louder or quieter than the mix. If **Null without offset** looks good, that's the whole problem.
+3. **Level** isn't 0: the stems are louder or quieter than the mix. If **Left over** looks good, that's the whole problem.
 4. Only then is it the stems themselves.
 
-**The Spectrum view looks perfect, but the null is poor.** Level mode only compares tone. Switch to **Residual**, or look at the **Phase** view: timing and polarity problems don't change the tone.
+**The Spectrum view looks perfect, but Left over is poor.** Level mode only compares tone. Switch to **Residual**, or look at the **Phase** view: timing and polarity problems don't change the tone.
 
 **The Mid looks fine, but the stems sound wider, narrower or "off" in stereo.** Switch to **Side**. A blue band there means the stems have less stereo width than the mix; red means more.
 

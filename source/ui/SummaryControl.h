@@ -1,7 +1,8 @@
 #pragma once
 
 // Summary readout: one line above the views with the broadband figures, so the big picture reads at a
-// glance in every view: level offset, null, null with the offset removed, timing offset, polarity.
+// glance in every view: level, left over, stem fit, timing offset, polarity. Each reads correctly whether
+// the main input is all the stems or one of them (.dev/docs/metrics.md, "Summary readout").
 //
 // Live: SANE::OnIdle sends a SummaryMsg a few times a second (the last NullSummaryWindow::kWindowSeconds
 // of signal, timing and polarity from the latest spectrum frame). Snapshot: the capture's own summary
@@ -18,8 +19,11 @@ namespace sane::ui
 {
 inline constexpr int kMsgTagSummary = 3;
 
-/** A level offset at least this large (dB, either way) is highlighted. */
+/** A level difference at least this large (dB, either way) is highlighted. */
 inline constexpr double kSummaryOffsetWarnDb = 0.5;
+
+/** A stem fit at least this large (dB, either way) is highlighted. */
+inline constexpr double kSummaryFitWarnDb = 1.0;
 
 struct SummaryMsg
 {
@@ -109,18 +113,31 @@ public:
       return;
     }
 
-    if (valid && s.offsetValid)
+    // Level: the stems' energy against the mix's. All the stems: the level offset. One stem: its share.
+    if (valid)
     {
-      std::snprintf(buf, sizeof(buf), "Level offset %+.2f dB", s.levelOffsetDb);
-      segment(buf, s.levelOffsetDb >= kSummaryOffsetWarnDb    ? palette::historyLouder
-                   : s.levelOffsetDb <= -kSummaryOffsetWarnDb ? palette::historyQuieter
+      std::snprintf(buf, sizeof(buf), "Level %+.2f dB", s.energyShareDb);
+      segment(buf, s.energyShareDb >= kSummaryOffsetWarnDb    ? palette::historyLouder
+                   : s.energyShareDb <= -kSummaryOffsetWarnDb ? palette::historyQuieter
                                                               : palette::gridLabel);
     }
     else
-      segment("Level offset --");
+      segment("Level --");
 
-    segment(valid ? FormatDb("Null", s.nullDb, buf, sizeof(buf)) : "Null --");
-    segment(valid && s.offsetValid ? FormatDb("Null without offset", s.offsetRemovedNullDb, buf, sizeof(buf)) : "Null without offset --");
+    // Left over: what the stems don't account for, relative to what they do. All the stems: the
+    // separation residual. One stem: the rest of the mix.
+    segment(valid && s.offsetValid ? FormatDb("Left over", s.offsetRemovedNullDb, buf, sizeof(buf)) : "Left over --");
+
+    // Fit: blue where part of the stems' sound is in other stems, red where they have sound the mix lacks.
+    if (valid && s.fitValid)
+    {
+      std::snprintf(buf, sizeof(buf), "Fit %+.1f dB", s.stemFitDb);
+      segment(buf, s.stemFitDb >= kSummaryFitWarnDb    ? palette::historyLouder
+                   : s.stemFitDb <= -kSummaryFitWarnDb ? palette::historyQuieter
+                                                       : palette::gridLabel);
+    }
+    else
+      segment("Fit --");
 
     if (valid)
     {

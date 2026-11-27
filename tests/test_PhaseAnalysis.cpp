@@ -143,3 +143,36 @@ TEST_CASE ("Phase deviation wraps to 0..180 degrees", "[phase]")
     CHECK (analysis::phaseDeviationDeg (350.0f) == Catch::Approx (10.0f));
     CHECK (analysis::phaseDeviationDeg (-270.0f) == Catch::Approx (90.0f));
 }
+
+TEST_CASE ("Stem fit per display point: known answers", "[phase][fit]")
+{
+    using analysis::kFitLimitDb;
+    CHECK (analysis::stemFitDb (1.0, 1.0) == Catch::Approx (0.0));
+    CHECK (analysis::stemFitDb (0.25, 0.5) == Catch::Approx (-6.0206).margin (1e-3)); // half the content
+    CHECK (analysis::stemFitDb (2.0, 1.0) == Catch::Approx (6.0206).margin (1e-3));   // extra content
+    CHECK (analysis::stemFitDb (1.0, -0.5) == kFitLimitDb);                          // nothing lines up
+    CHECK (analysis::stemFitDb (0.0, 0.0) == -kFitLimitDb);                          // no stems signal
+    CHECK (analysis::stemFitDb (1.0, 1e-9) == kFitLimitDb);                          // clamped
+
+    for (double sr : kRates)
+    {
+        INFO ("sample rate " << sr);
+        const auto ref = test::noise (static_cast<std::size_t> (2 * sr), 0.25f);
+        const auto same = lastFrame (sr, ref, ref);
+        const auto half = lastFrame (sr, test::scaled (ref, 0.5f), ref); // S = R / 2: fit 0.25 / 0.5
+        const auto flipped = lastFrame (sr, test::scaled (ref, -1.0f), ref);
+        for (std::size_t i = 0; i < analysis::kSpectrumPoints; ++i)
+        {
+            if (analysis::spectrumPointHz (i) >= sr / 2)
+                continue;
+            CHECK (same.fitDb[i] == Catch::Approx (0.0).margin (1e-3));
+            CHECK (half.fitDb[i] == Catch::Approx (-6.0206).margin (1e-3));
+            CHECK (flipped.fitDb[i] == kFitLimitDb);
+        }
+    }
+
+    // Silence in both reads 0, like the level delta.
+    const std::vector<float> silence (44100, 0.0f);
+    for (float v : lastFrame (44100.0, silence, silence).fitDb)
+        CHECK (v == 0.0f);
+}

@@ -46,7 +46,7 @@ bool writeFrameDump (const std::filesystem::path& path, const AudioFile& stems, 
         return false;
     }
     const auto put = [&] (const void* p, std::size_t size) { std::fwrite (p, 1, size, file.get()); };
-    put ("SANEFRM1", 8);
+    put ("SANEFRM2", 8);
     const std::uint32_t header[4] = { static_cast<std::uint32_t> (frames.size()), static_cast<std::uint32_t> (analysis::kSpectrumPoints),
                                       static_cast<std::uint32_t> (analyzer.fftSize()), static_cast<std::uint32_t> (analyzer.hopSize()) };
     put (header, sizeof (header));
@@ -54,7 +54,7 @@ bool writeFrameDump (const std::filesystem::path& path, const AudioFile& stems, 
     put (&rate, sizeof (rate));
     for (const auto& f : frames)
     {
-        for (const auto* a : { &f.stemsDb, &f.refDb, &f.residualDb, &f.phaseDeg, &f.coherence })
+        for (const auto* a : { &f.stemsDb, &f.refDb, &f.residualDb, &f.phaseDeg, &f.coherence, &f.fitDb })
             put (a->data(), a->size() * sizeof (float));
         const std::int32_t lag = f.lagSamples;
         put (&lag, sizeof (lag));

@@ -26,13 +26,13 @@ struct BandPhase
     double coherence = 0.0; ///< mean coherence where there was signal (0..1)
 };
 
-/** Long-term stem fit in one octave band: the gain that best scales the stems onto the reference
-    there, Re(sum S conj R) / sum |S|^2 over the band's bins. See .dev/docs/metrics.md ("Stem fit"). */
+/** Long-term stem fit in one octave band: the stems relative to their own content in the reference
+    there, sum |S|^2 / Re(sum S conj R) over the band's bins. See .dev/docs/metrics.md ("Stem fit"). */
 struct BandFit
 {
     double centreHz = 0.0;
     bool valid = false;   ///< the stems have signal in the band and correlate positively with the reference
-    double fitDb = 0.0;   ///< 20 log10 of the fit gain: 0 dB the stems' content is in the reference as is
+    double fitDb = 0.0;   ///< 0 dB clean; negative: part of the stems' content is elsewhere; positive: content the reference lacks
     double uncertaintyDb = 0.0; ///< about one standard error of fitDb, from how much of the band is the stems (see metrics.md)
 };
 
@@ -68,7 +68,7 @@ struct NullReport
     // For a single stem or a subset of stems compared against the full mix (see metrics.md, "Stem fit").
     double energyShareDb = 0.0; ///< 10 log10 (sum s^2 / sum r^2): the stems' energy relative to the reference
     bool stemFitValid = false;  ///< the stems have signal and correlate positively with the reference
-    double stemFitDb = 0.0;     ///< 20 log10 (sum s*r / sum s^2): the gain that best scales the stems onto the reference
+    double stemFitDb = 0.0;     ///< 20 log10 (sum s^2 / sum s*r): the stems relative to their own content in the reference
 
     std::vector<std::string> channelNames;                ///< e.g. "L", "R", "mid"
     std::vector<analysis::NullResult> channelNulls;       ///< broadband null, whole file, per channel

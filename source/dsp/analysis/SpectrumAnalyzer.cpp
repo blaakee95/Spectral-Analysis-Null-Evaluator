@@ -220,6 +220,7 @@ void SpectrumAnalyzer::analysePhase() noexcept
         {
             frame.phaseDeg[i] = 0.0f;
             frame.coherence[i] = 0.0f;
+            frame.fitDb[i] = 0.0f;
             continue;
         }
 
@@ -246,6 +247,7 @@ void SpectrumAnalyzer::analysePhase() noexcept
         const double denom = ss * rr;
         frame.coherence[i] = denom > 0.0 ? static_cast<float> (std::min (1.0, std::norm (c) / denom)) : 0.0f;
         frame.phaseDeg[i] = static_cast<float> (std::arg (c) * kRadToDeg);
+        frame.fitDb[i] = stemFitDb (ss, c.real());
     }
 
     // Broadband offset: inverse FFT of the averaged cross-spectrum is the cross-correlation
