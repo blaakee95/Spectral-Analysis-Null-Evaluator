@@ -26,6 +26,34 @@ One line above every view with the broadband figures, so a problem that affects 
 
 `sane_analyze` reports the same figures over the whole file as "Best-fit gain" and "Null after gain" (computed by the same code), so the readout and `render_check.py` agree.
 
+### Stem fit (`sane_analyze` only, for now)
+For comparing **one stem, or a subset of stems**, against the full mix. On a single stem the figures above change meaning: the level offset reads about twice the stem's energy share in dB (−20 dB of energy shows as about −41 dB), and the nulls read the rest of the mix, not an error. `sane_analyze null` reports two figures for this case, from the same sums:
+
+    energy share = 10 · log10( Σs² / Σr² )        the stem's energy relative to the mix
+    stem fit     = 20 · log10( Σs·r / Σs² )       the gain that best scales the stem onto the mix
+
+Write the mix as r = s + o, with o the other stems plus anything not separated. The fit gain is then 1 + Σs·o / Σs²: it measures how the stem correlates with *everything else*.
+
+- **0 dB:** the stem's content is in the mix as is, and nothing else carries any of it. A clean stem.
+- **Positive:** other stems carry content correlated with this one. Where some content is split between stems, the stem holds about 1 / gain of it: +6 dB means half, +20 dB a tenth. A large fit where the stem's share is small means the stem holds a faint copy (bleed) of something louder elsewhere. A moderate fit where the stem is strong means part of its own instrument ended up in another stem.
+- **Negative:** the stem holds content the mix doesn't have, which the other stems cancel: separation residual and artifacts.
+- **Not shown (`--`):** the stem correlates negatively with the mix (cancellation outweighs content), or it has no signal there.
+
+Read each figure relative to the **full stem sum's own fit**, which is 0 dB for stems that sum to the mix. Love Come Down's stems sum +2.5 dB hot, so its full sum, and every clean stem, reads −2.5 dB.
+
+**Per octave band:** fit = Re(Σ S·conj R) / Σ|S|² over the band's FFT bins and over the whole file. This uses a Hann-windowed STFT at half overlap, the FFT size as in the spectrum below. A band counts as empty (`--`) where the stem is more than 100 dB below the mix there, or below −110 dBFS. Each band also gets an **uncertainty**: the rest of the mix is uncorrelated with the stem only on average, which leaves a random term with standard deviation √(Σ|S|² · rest / 2K) in the cross sum. Here rest = Σ|R − S|², and K = bins × frames / 2 counts the independent estimates. On independent noise this predicts the measured scatter to within about 25%. It grows as the stem's share of the band shrinks and in the low bands, which hold few bins: for a stem at half the mix over 5 s, about 0.5 dB at 31 Hz and 0.1 dB at 1 kHz.
+
+What the test songs show (`.dev/docs/dev-environment.md`, "Test songs"):
+
+| Song, stem | Share | Fit | What it means |
+|---|---|---|---|
+| Hangar 18, bass / drums | −5.9 / −7.3 dB | +0.6 / +0.7 dB | Mostly clean; their 2–8 kHz parts are partly in other stems (fit +3 to +8 dB). |
+| Hangar 18, rhythm guitars | −12.1 dB | +4.5 dB | About 60% of the rhythm guitar is in this stem; the rest is elsewhere, most likely in lead guitars (+1.9 dB). |
+| Hangar 18, other | −15.3 dB | −12.4 dB | Mostly separation residual that cancels against the other stems. |
+| Love Come Down, keys | −42 dB | +18 dB (−2.5 is clean) | The keys are almost entirely in "other". |
+
+It isn't in the plugin yet. The Phase analysis already averages the cross-spectrum and the stems' power per bin, so a live per-band fit would cost little.
+
 ### Spectral delta (`dsp/analysis/SpectrumAnalyzer`)
 Shows *where in frequency* the stem sum and the reference differ. The tap (`dsp/analysis/InputTap`, `midSideTap`) forms each input's mid, `(L + R) / 2`, and side, `(L − R) / 2`, on the audio thread; the analysis runs on the main thread, so the audio path is unaffected. It takes the first two connected channels of the main bus as the stems and of the sidechain bus as the reference; a side with one channel passes it at full level as the mid and has no side (zeros), and a missing sidechain gives silence and the "No reference connected" notice.
 

@@ -1,5 +1,6 @@
 #include "NullReport.h"
 
+#include "dsp/analysis/Fft.h"
 #include "dsp/analysis/NullSummary.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
@@ -70,6 +71,85 @@ void estimateLag (const std::vector<float>& s, const std::vector<float>& r, int 
     correlation = best / std::sqrt (energyS * energyR);
 }
 
+/** Long-term stem fit per octave band: Re(sum S conj R) / sum |S|^2 over the band's bins, from a
+    Hann-windowed STFT (half overlap) over the whole file. The window and overlap cancel in the ratio. */
+std::vector<BandFit> fitBands (const std::vector<float>& s, const std::vector<float>& r, double sampleRate)
+{
+    const std::size_t size = analysis::SpectrumAnalyzer::fftSizeFor (sampleRate);
+    const std::size_t hop = size / 2, bins = size / 2 + 1;
+    analysis::Fft fft (size);
+    std::vector<float> window (size), bufS (size), bufR (size);
+    for (std::size_t i = 0; i < size; ++i)
+        window[i] = static_cast<float> (0.5 - 0.5 * std::cos (2.0 * 3.14159265358979323846 * static_cast<double> (i) / static_cast<double> (size)));
+    std::vector<analysis::Fft::Complex> specS (bins), specR (bins);
+    std::vector<double> cross (bins, 0.0), powS (bins, 0.0), powR (bins, 0.0);
+
+    const std::size_t n = std::min (s.size(), r.size());
+    std::size_t frames = 0;
+    for (std::size_t start = 0; start + size <= n; start += hop, ++frames)
+    {
+        for (std::size_t i = 0; i < size; ++i)
+        {
+            bufS[i] = s[start + i] * window[i];
+            bufR[i] = r[start + i] * window[i];
+        }
+        fft.forwardTwoReal (bufS.data(), bufR.data(), specS.data(), specR.data());
+        for (std::size_t k = 0; k < bins; ++k)
+        {
+            const std::complex<double> a (specS[k].real(), specS[k].imag()), b (specR[k].real(), specR[k].imag());
+            cross[k] += (a * std::conj (b)).real();
+            powS[k] += std::norm (a);
+            powR[k] += std::norm (b);
+        }
+    }
+
+    // The stems count as absent from a band below either gate: relative to the reference there, or
+    // in absolute level (mean power per frame, calibrated so a full-scale sine reads 0 dBFS).
+    constexpr double kMinRelativePower = 1e-10; // -100 dB
+    constexpr double kMinAbsoluteDb = -110.0;
+    double windowSum = 0.0;
+    for (float w : window)
+        windowSum += w;
+    const double calibration = frames > 0 ? (2.0 / windowSum) * (2.0 / windowSum) / static_cast<double> (frames) : 0.0;
+    std::vector<BandFit> out;
+    for (double centre = 31.25; centre < 20000.0; centre *= 2.0)
+    {
+        double c = 0.0, ps = 0.0, pr = 0.0;
+        std::size_t count = 0;
+        for (std::size_t k = 1; k < bins; ++k)
+        {
+            const double hz = static_cast<double> (k) * sampleRate / static_cast<double> (size);
+            if (hz >= centre / std::sqrt (2.0) && hz < centre * std::sqrt (2.0) && hz < sampleRate * 0.5)
+            {
+                c += cross[k];
+                ps += powS[k];
+                pr += powR[k];
+                ++count;
+            }
+        }
+        if (count == 0)
+            continue;
+        BandFit f;
+        f.centreHz = centre;
+        f.valid = ps > 0.0 && ps >= kMinRelativePower * pr && toDb (ps * calibration) >= kMinAbsoluteDb && c > 0.0;
+        f.fitDb = f.valid ? 20.0 * std::log10 (c / ps) : 0.0;
+        if (f.valid)
+        {
+            // Whatever else the reference holds (rest = |R - S|^2) is uncorrelated with the stems only on
+            // average: over K independent bin-frames it leaves a random term in the cross sum with standard
+            // deviation sqrt (ps * rest / 2K). Hann-windowed neighbouring bins and half-overlapping frames
+            // are not independent; K = bins x frames / 2 matches the scatter measured on noise within
+            // about 25% (.dev/docs/metrics.md, "Stem fit").
+            const double rest = std::max (0.0, pr - 2.0 * c + ps);
+            const double k = std::max (1.0, static_cast<double> (count) * static_cast<double> (frames) / 2.0);
+            const double relError = std::sqrt (rest / (2.0 * k * ps)) / (c / ps);
+            f.uncertaintyDb = 20.0 * std::log10 (1.0 + relError);
+        }
+        out.push_back (f);
+    }
+    return out;
+}
+
 std::string timestamp (double seconds)
 {
     char buf[32];
@@ -113,7 +193,13 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
         const auto summary = analysis::summariseNull (sums, stems.sampleRate);
         report.gainDb = summary.offsetValid ? summary.levelOffsetDb : 0.0;
         report.gainCorrectedNullDb = summary.offsetValid ? summary.offsetRemovedNullDb : summary.nullDb;
+
+        // Stem fit: the same sums, normalised by the stems' energy instead of the reference's.
+        report.energyShareDb = sums.refEnergy > 0.0 ? toDb (sums.stemsEnergy / sums.refEnergy) : analysis::kNullFloorDb;
+        report.stemFitValid = summary.valid && sums.stemsEnergy > 0.0 && sums.cross > 0.0;
+        report.stemFitDb = report.stemFitValid ? 20.0 * std::log10 (sums.cross / sums.stemsEnergy) : 0.0;
     }
+    report.fitBands = fitBands (s, r, stems.sampleRate);
 
     // Broadband null, per channel and mid.
     const std::size_t common = std::min (stems.channels.size(), reference.channels.size());
@@ -252,7 +338,14 @@ std::string formatReport (const NullReport& rep)
     o << buf;
     std::snprintf (buf, sizeof (buf), "Best-fit gain    %+.3f dB (stems relative to reference)\n", rep.gainDb);
     o << buf;
-    std::snprintf (buf, sizeof (buf), "Null after gain  %.2f dB (mid, with the best-fit gain removed)\n\n", rep.gainCorrectedNullDb);
+    std::snprintf (buf, sizeof (buf), "Null after gain  %.2f dB (mid, with the best-fit gain removed)\n", rep.gainCorrectedNullDb);
+    o << buf;
+    std::snprintf (buf, sizeof (buf), "Energy share     %+.2f dB (stems energy relative to reference)\n", rep.energyShareDb);
+    o << buf;
+    if (rep.stemFitValid)
+        std::snprintf (buf, sizeof (buf), "Stem fit         %+.2f dB (gain that best scales the stems onto the reference)\n\n", rep.stemFitDb);
+    else
+        std::snprintf (buf, sizeof (buf), "Stem fit         --\n\n");
     o << buf;
 
     o << "Broadband null (residual relative to reference)\n";
@@ -263,18 +356,27 @@ std::string formatReport (const NullReport& rep)
     }
 
     o << "\nOctave bands (long-term, mid)\n";
-    o << "  centre     ref dBFS   level delta   null depth     phase   coherence\n";
+    o << "  centre     ref dBFS   level delta   null depth     phase   coherence    stem fit\n";
     for (std::size_t i = 0; i < rep.bands.size(); ++i)
     {
         const auto& b = rep.bands[i];
         const BandPhase ph = i < rep.phaseBands.size() ? rep.phaseBands[i] : BandPhase {};
+        BandFit fit;
+        for (const auto& f : rep.fitBands)
+            if (f.centreHz == b.centreHz)
+                fit = f;
+        char fitText[40];
+        if (fit.valid)
+            std::snprintf (fitText, sizeof (fitText), "%+8.2f dB  +/-%.2f", fit.fitDb, fit.uncertaintyDb);
+        else
+            std::snprintf (fitText, sizeof (fitText), "%8s", "--");
         char centre[16];
         if (b.centreHz >= 1000.0)
             std::snprintf (centre, sizeof (centre), "%5.1fk", b.centreHz / 1000.0);
         else
             std::snprintf (centre, sizeof (centre), "%5.0f ", b.centreHz);
-        std::snprintf (buf, sizeof (buf), "  %s   %9.1f   %+9.2f dB   %8.1f dB   %+6.1f deg   %6.3f\n", centre, b.referenceDb, b.levelDeltaDb,
-                       b.residualDepthDb, ph.phaseDeg, ph.coherence);
+        std::snprintf (buf, sizeof (buf), "  %s   %9.1f   %+9.2f dB   %8.1f dB   %+6.1f deg   %6.3f   %s\n", centre, b.referenceDb, b.levelDeltaDb,
+                       b.residualDepthDb, ph.phaseDeg, ph.coherence, fitText);
         o << buf;
     }
 
@@ -313,6 +415,12 @@ std::string formatReportJson (const NullReport& rep)
     o << "  \"lagSamples\": " << rep.lagSamples << ", \"lagCorrelation\": " << rep.lagCorrelation
       << ", \"polarityInverted\": " << (rep.polarityInverted ? "true" : "false") << ",\n";
     o << "  \"gainDb\": " << rep.gainDb << ", \"gainCorrectedNullDb\": " << rep.gainCorrectedNullDb << ",\n";
+    o << "  \"energyShareDb\": " << rep.energyShareDb << ", \"stemFitDb\": ";
+    if (rep.stemFitValid)
+        o << rep.stemFitDb;
+    else
+        o << "null";
+    o << ",\n";
     o << "  \"broadbandNullDb\": {";
     for (std::size_t i = 0; i < rep.channelNames.size(); ++i)
         o << (i ? ", " : " ") << "\"" << rep.channelNames[i] << "\": " << rep.channelNulls[i].residualDb;
@@ -336,6 +444,17 @@ std::string formatReportJson (const NullReport& rep)
         const auto& p = rep.phaseBands[i];
         o << "    { \"centreHz\": " << p.centreHz << ", \"phaseDeg\": " << p.phaseDeg << ", \"coherence\": " << p.coherence << " }"
           << (i + 1 < rep.phaseBands.size() ? "," : "") << "\n";
+    }
+    o << "  ],\n  \"fitBands\": [\n";
+    for (std::size_t i = 0; i < rep.fitBands.size(); ++i)
+    {
+        const auto& f = rep.fitBands[i];
+        o << "    { \"centreHz\": " << f.centreHz << ", \"fitDb\": ";
+        if (f.valid)
+            o << f.fitDb << ", \"uncertaintyDb\": " << f.uncertaintyDb;
+        else
+            o << "null, \"uncertaintyDb\": null";
+        o << " }" << (i + 1 < rep.fitBands.size() ? "," : "") << "\n";
     }
     o << "  ],\n  \"onsetCount\": " << rep.onsetCount << ", \"medianAttackDeltaDb\": " << rep.medianAttackDeltaDb
       << ", \"medianPreEchoDb\": " << rep.medianPreEchoDb << ",\n  \"softestOnsets\": [\n";

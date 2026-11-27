@@ -266,6 +266,8 @@ build\vs\Release\sane_analyze.exe identical a.wav b.wav
 build\vs\Release\sane_analyze.exe null stems.wav reference.wav [--json]
 ```
 
+`null` also takes a single stem, or a subset of stems, as `stems.wav`. Its energy share and stem fit figures are for that case (see `metrics.md`, "Stem fit"). To render one stem of a test project, mute the other stem tracks, bypass SANE and render the master with the reference track's master send off.
+
 ### Host-independent checks: pluginval and the VST3 validator
 
 The render checks only exercise REAPER. `scripts/plugin_check.py` stress-tests the built `SANE.vst3` the way other hosts use it, without any DAW:

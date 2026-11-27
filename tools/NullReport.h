@@ -26,6 +26,16 @@ struct BandPhase
     double coherence = 0.0; ///< mean coherence where there was signal (0..1)
 };
 
+/** Long-term stem fit in one octave band: the gain that best scales the stems onto the reference
+    there, Re(sum S conj R) / sum |S|^2 over the band's bins. See .dev/docs/metrics.md ("Stem fit"). */
+struct BandFit
+{
+    double centreHz = 0.0;
+    bool valid = false;   ///< the stems have signal in the band and correlate positively with the reference
+    double fitDb = 0.0;   ///< 20 log10 of the fit gain: 0 dB the stems' content is in the reference as is
+    double uncertaintyDb = 0.0; ///< about one standard error of fitDb, from how much of the band is the stems (see metrics.md)
+};
+
 /** One onset in the reference and how the stems' attack compares. */
 struct OnsetSummary
 {
@@ -55,11 +65,17 @@ struct NullReport
     double gainDb = 0.0;           ///< best-fit gain of the stems relative to the reference
     double gainCorrectedNullDb = 0.0; ///< broadband null (mid) after removing that gain: what's left besides a level offset
 
+    // For a single stem or a subset of stems compared against the full mix (see metrics.md, "Stem fit").
+    double energyShareDb = 0.0; ///< 10 log10 (sum s^2 / sum r^2): the stems' energy relative to the reference
+    bool stemFitValid = false;  ///< the stems have signal and correlate positively with the reference
+    double stemFitDb = 0.0;     ///< 20 log10 (sum s*r / sum s^2): the gain that best scales the stems onto the reference
+
     std::vector<std::string> channelNames;                ///< e.g. "L", "R", "mid"
     std::vector<analysis::NullResult> channelNulls;       ///< broadband null, whole file, per channel
     std::vector<BandDelta> bands;                         ///< octave bands, 31.5 Hz .. 16 kHz
     std::vector<NullWindow> worstWindows;                 ///< worst 1-second windows, worst first
     std::vector<BandPhase> phaseBands;                    ///< octave bands, as `bands`
+    std::vector<BandFit> fitBands;                        ///< octave bands, as `bands`
 
     std::size_t onsetCount = 0;           ///< onsets detected in the reference (TransientAnalyzer)
     double medianAttackDeltaDb = 0.0;     ///< median over all onsets

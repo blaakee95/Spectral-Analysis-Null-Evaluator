@@ -234,3 +234,99 @@ TEST_CASE ("Report: transient summary", "[tools][null][transients]")
     CHECK (quiet.medianAttackDeltaDb == Catch::Approx (0.0).margin (0.05));
     CHECK (quiet.medianPreEchoDb == Catch::Approx (0.0).margin (0.05));
 }
+
+TEST_CASE ("Stem fit: a stem against the full mix", "[tools][null][fit]")
+{
+    const std::size_t n = 5 * 44100;
+    const auto a = test::noise (n, 0.25f, 11); // the part this stem should hold
+    const auto b = test::noise (n, 0.25f, 12); // the rest of the mix
+    const auto mix = test::sum (a, b);
+
+    SECTION ("a clean stem fits at 0 dB and holds its share of the energy")
+    {
+        const auto r = analyse (stereo (a, a), stereo (mix, mix));
+        REQUIRE (r.stemFitValid);
+        CHECK (r.stemFitDb == Catch::Approx (0.0).margin (0.05));
+        CHECK (r.energyShareDb == Catch::Approx (-3.01).margin (0.05));
+        // Independent noise is never exactly uncorrelated over a finite file: the per-band estimate
+        // scatters by about 1 / sqrt(bins x frames), most in the low bands, which hold few bins.
+        for (const auto& f : r.fitBands)
+        {
+            CAPTURE (f.centreHz);
+            REQUIRE (f.valid);
+            CHECK (f.fitDb == Catch::Approx (0.0).margin (f.centreHz < 125.0 ? 0.4 : 0.2));
+        }
+    }
+
+    SECTION ("a stem holding only half its part (the rest bled elsewhere) reads +6 dB")
+    {
+        const auto r = analyse (stereo (test::scaled (a, 0.5f), test::scaled (a, 0.5f)), stereo (mix, mix));
+        REQUIRE (r.stemFitValid);
+        CHECK (r.stemFitDb == Catch::Approx (6.02).margin (0.05));
+    }
+
+    SECTION ("a stem carrying as much junk as content (not in the mix) reads -6 dB")
+    {
+        const auto junk = test::noise (n, 0.25f, 13);
+        const auto stem = test::sum (a, junk);
+        const auto r = analyse (stereo (stem, stem), stereo (mix, mix));
+        REQUIRE (r.stemFitValid);
+        CHECK (r.stemFitDb == Catch::Approx (-6.02).margin (0.05));
+    }
+
+    SECTION ("an inverted stem has no fit")
+    {
+        const auto r = analyse (stereo (test::scaled (a, -1.0f), test::scaled (a, -1.0f)), stereo (mix, mix));
+        CHECK_FALSE (r.stemFitValid);
+    }
+}
+
+TEST_CASE ("Stem fit per octave band", "[tools][null][fit]")
+{
+    const std::size_t n = 5 * 44100;
+    const auto low = test::sine (125.0, kSampleRate, n, 0.25f);
+    const auto high = test::sine (2000.0, kSampleRate, n, 0.25f);
+    const auto mix = test::sum (low, high);
+    // The low part is all here; only half the high part is (the rest is in another stem).
+    const auto stem = test::sum (low, test::scaled (high, 0.5f));
+    const auto r = analyse (stereo (stem, stem), stereo (mix, mix));
+
+    const auto fitAt = [&] (double hz) {
+        for (const auto& f : r.fitBands)
+            if (hz >= f.centreHz / 1.5 && hz < f.centreHz * 1.5)
+                return f;
+        FAIL ("no fit band near " << hz);
+        return tools::BandFit {};
+    };
+    REQUIRE (fitAt (125.0).valid);
+    CHECK (fitAt (125.0).fitDb == Catch::Approx (0.0).margin (0.05));
+    REQUIRE (fitAt (2000.0).valid);
+    CHECK (fitAt (2000.0).fitDb == Catch::Approx (6.02).margin (0.05));
+    CHECK_FALSE (fitAt (8000.0).valid); // nothing there in either signal
+}
+
+TEST_CASE ("Stem fit uncertainty grows as the stem's share of a band shrinks", "[tools][null][fit]")
+{
+    const std::size_t n = 5 * 44100;
+    const auto a = test::noise (n, 0.25f, 21);
+    const auto rest = test::noise (n, 0.25f, 22);
+    const auto bandAt = [] (const tools::NullReport& r, double hz) {
+        for (const auto& f : r.fitBands)
+            if (hz >= f.centreHz / 1.5 && hz < f.centreHz * 1.5)
+                return f;
+        return tools::BandFit {};
+    };
+
+    const auto equal = analyse (stereo (a, a), stereo (test::sum (a, rest), test::sum (a, rest)));
+    const auto quiet = test::scaled (a, 0.01f); // -40 dB against the rest
+    const auto small = analyse (stereo (quiet, quiet), stereo (test::sum (quiet, rest), test::sum (quiet, rest)));
+
+    for (double hz : { 62.5, 1000.0 })
+    {
+        const auto e = bandAt (equal, hz), s = bandAt (small, hz);
+        REQUIRE (e.valid);
+        CHECK (e.uncertaintyDb < 0.5);
+        CHECK (std::abs (e.fitDb) < 3.0 * e.uncertaintyDb + 0.01); // the scatter is the size the estimate predicts
+        CHECK ((! s.valid || s.uncertaintyDb > 10.0 * e.uncertaintyDb));
+    }
+}
