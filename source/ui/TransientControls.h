@@ -346,9 +346,10 @@ private:
       const auto& e = mCapture->onsets()[static_cast<std::size_t>(sel)];
       char when[40];
       FormatCaptureTime(*mCapture, mCapture->onsetSample(static_cast<std::size_t>(sel)), when, sizeof(when));
-      std::snprintf(buf, sizeof(buf), "Hit %d of %zu at %s     attack %+.1f dB (%s)     pre-echo %+.1f dB     ref peak %.1f dBFS", sel + 1,
-                    mCapture->onsets().size(), when, e.attackDeltaDb,
-                    e.attackDeltaDb < -0.5f ? "softer" : e.attackDeltaDb > 0.5f ? "sharper" : "matched", e.preEchoDb, e.refPeakDb);
+      const double attackMs = static_cast<double>(e.peakBlock - e.block) * static_cast<double>(mCapture->blockSize()) / mCapture->sampleRate() * 1000.0;
+      std::snprintf(buf, sizeof(buf), "Hit %d of %zu at %s     attack %+.1f dB (%s)     rise %.0f ms     pre-echo %+.1f dB     ref peak %.1f dBFS",
+                    sel + 1, mCapture->onsets().size(), when, e.attackDeltaDb,
+                    e.attackDeltaDb < -0.5f ? "softer" : e.attackDeltaDb > 0.5f ? "sharper" : "matched", attackMs, e.preEchoDb, e.refPeakDb);
       IText t = text;
       t.mSize = 13.f;
       t.mFGColor = COLOR_WHITE;
@@ -362,16 +363,27 @@ private:
     }
   }
 
-  void DrawOnset(IGraphics& g, const IRECT& markers, std::uint64_t block, float attackDeltaDb, bool selected)
+  /** A hit: a marker and a line at its onset (where its attack starts). The selected hit also gets a
+      faint dashed line at its peak, so its rise is visible. */
+  void DrawOnset(IGraphics& g, const IRECT& markers, const analysis::OnsetEvent& e, bool selected)
   {
-    const auto age = static_cast<long long>(block) - mFirstBlock;
+    const float attackDeltaDb = e.attackDeltaDb;
+    const auto age = static_cast<long long>(e.block) - mFirstBlock;
     if (age < 0 || age >= mWindowBlocks)
       return;
-    const float xp = BlockX(static_cast<double>(block));
-    const IColor c = toIColor(onsetColor(attackDeltaDb));
+    const float xp = BlockX(static_cast<double>(e.block));
+    // Faint where the stems hardly have this hit (another instrument's, when the main input is part of the mix).
+    const float opacity = selected ? 1.f : hitOpacity(e.stemsHit);
+    IColor c = toIColor(onsetColor(attackDeltaDb));
+    c.A = static_cast<int>(c.A * opacity);
     IColor line = selected ? COLOR_WHITE : c;
-    line.A = selected ? 160 : 70;
+    line.A = selected ? 160 : static_cast<int>(70 * opacity);
     g.DrawLine(line, xp, mPlot.T, xp, mPlot.B);
+    if (selected && e.peakBlock > e.block)
+    {
+      const float xpk = BlockX(static_cast<double>(e.peakBlock));
+      g.DrawDottedLine(IColor(110, 255, 255, 255), xpk, mPlot.T, xpk, mPlot.B, nullptr, 1.f, 3.f);
+    }
     const float w = selected ? 6.f : 4.f;
     g.FillTriangle(c, xp - w, markers.B - 2.f * w, xp + w, markers.B - 2.f * w, xp, markers.B - 1.f);
     if (selected)
@@ -389,11 +401,11 @@ private:
     {
       const auto& onsets = mCapture->onsets();
       for (std::size_t i = 0; i < onsets.size(); i++)
-        DrawOnset(g, markers, onsets[i].block, onsets[i].attackDeltaDb, static_cast<int>(i) == mCaptureState.selectedOnset);
+        DrawOnset(g, markers, onsets[i], static_cast<int>(i) == mCaptureState.selectedOnset);
     }
     else
     {
-      mOnsets.forEach([&](const analysis::OnsetEvent& e) { DrawOnset(g, markers, e.block, e.attackDeltaDb, false); });
+      mOnsets.forEach([&](const analysis::OnsetEvent& e) { DrawOnset(g, markers, e, false); });
     }
   }
 
@@ -502,7 +514,9 @@ public:
       const float h = std::max(2.f, std::fabs(t) * strip.H() * 0.5f);
       const float w = selected ? 2.5f : 1.5f;
       const IRECT bar = t >= 0.f ? IRECT(xp - w, mid - h, xp + w, mid) : IRECT(xp - w, mid, xp + w, mid + h);
-      g.FillRect(selected ? COLOR_WHITE : toIColor(onsetColor(e.attackDeltaDb)), bar);
+      IColor colour = toIColor(onsetColor(e.attackDeltaDb));
+      colour.A = static_cast<int>(colour.A * hitOpacity(e.stemsHit));
+      g.FillRect(selected ? COLOR_WHITE : colour, bar);
       if (e.preEchoDb > kPreEchoMarkDb)
         g.FillCircle(toIColor(palette::historyResidual), xp, strip.T + 4.f, 2.5f);
     };

@@ -222,12 +222,15 @@ private:
       g.DrawLine(level, s.L + c + 0.5f, s.MH() - h / 2.f, s.L + c + 0.5f, s.MH() + h / 2.f);
     }
 
-    // Hit ticks along the bottom, coloured by attack difference.
+    // Hit ticks along the bottom, coloured by attack difference, faint where the stems hardly have the hit.
     const double n = static_cast<double>(std::max<std::size_t>(1, mCapture->numSamples()));
     for (std::size_t i = 0; i < mCapture->onsets().size(); i++)
     {
       const float xp = s.L + s.W() * static_cast<float>(static_cast<double>(mCapture->onsetSample(i)) / n);
-      g.DrawLine(toIColor(onsetColor(mCapture->onsets()[i].attackDeltaDb)), xp, s.B - 7.f, xp, s.B, nullptr, 1.5f);
+      const auto& e = mCapture->onsets()[i];
+      IColor colour = toIColor(onsetColor(e.attackDeltaDb));
+      colour.A = static_cast<int>(colour.A * hitOpacity(e.stemsHit));
+      g.DrawLine(colour, xp, s.B - 7.f, xp, s.B, nullptr, 1.5f);
     }
 
     // Gaps: where packets were dropped, the audio either side is joined. Mark them full height.

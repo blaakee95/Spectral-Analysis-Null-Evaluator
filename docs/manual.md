@@ -116,15 +116,16 @@ It keeps showing the last result when you stop playback. While you're in a snaps
 
 ## Transients view
 
-**What you see:** the attacks (hits) of the mix as a gray area and of the stems as a yellow line, over the last 2 seconds. Red shows where the stems hit harder, blue where they're softer. Each hit gets a **▼ marker** with a number: how much harder (+) or softer (−) the stems' attack is, in dB.
+**What you see:** the attacks (hits) of the mix as a gray area and of the stems as a yellow line, over the last 2 seconds. Red shows where the stems hit harder, blue where they're softer. Each hit gets a **▼ marker** where its attack starts, with a number: how much harder (+) or softer (−) the stems' attack is at its peak, in dB.
 
 **Controls:** none while live. In a snapshot:
 - **Zoom** with the mouse wheel or the **−** / **+** buttons at the top right, from 30 seconds down to 50 milliseconds.
 - **Click** in the view to move the cursor there.
-- The line above the view shows the selected hit's details: its time in the song, attack difference, pre-echo, and how loud the hit is in the mix.
+- The line above the view shows the selected hit's details: its time in the song, attack difference, **rise** (how long the attack takes to reach its peak), pre-echo, and how loud the hit is in the mix. A dotted line marks the selected hit's peak.
 
 **Reading it:**
 - Stem separators often soften attacks, so look for markers that keep reading negative.
+- Hits are found in the mix (the sidechain). When you check one stem, the mix's other hits still get markers, but faint ones: those hits are another instrument's, not this stem's.
 - **Pre-echo** is sound in the stems just *before* a hit, a smeared transient.
 - If the stems are louder overall, every attack reads louder by the same amount. Check the summary line's Level first.
 

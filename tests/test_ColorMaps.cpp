@@ -82,3 +82,14 @@ TEST_CASE ("Fit colour uses the delta hues and fades where the stems are a small
     CHECK (ui::fitVisibility (-20.0f) > 0.0f);
     CHECK (ui::fitVisibility (-20.0f) < 1.0f);
 }
+
+TEST_CASE ("Hits the stems hardly have are drawn faint", "[colors][transients]")
+{
+    CHECK (ui::hitOpacity (1.0f) == 1.0f);   // a full stem sum
+    CHECK (ui::hitOpacity (3.0f) == 1.0f);   // a stem that carries the hit
+    CHECK (ui::hitOpacity (ui::kHitShownFrom) == 1.0f);
+    CHECK (ui::hitOpacity (0.0f) == ui::kHitFadedOpacity); // another instrument's hit
+    CHECK (ui::hitOpacity (ui::kHitFadedBelow) == ui::kHitFadedOpacity);
+    CHECK (ui::hitOpacity (0.4f) > ui::kHitFadedOpacity);
+    CHECK (ui::hitOpacity (0.4f) < 1.0f);
+}

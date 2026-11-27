@@ -270,6 +270,15 @@ build\vs\Release\sane_analyze.exe null stems.wav reference.wav [--json]
 
 **Single-stem report:** `render_check.py --stems` also renders each stem track in the SANE bus's folder on its own (SANE bypassed) to `renders\stems\<stem>.wav`. It then prints a table of each stem's energy share and stem fit, overall and per octave band, with the full sum's row for comparison. The reports are saved next to the renders. It's a report, not a check: it doesn't change PASS/FAIL and has no baseline. With `--skip-render` it reuses the stem renders from an earlier `--stems` run. It's skipped for projects with fewer than two stem tracks, such as the calibration project.
 
+**Hit detection score:** `python scripts/onset_check.py <drums.wav> <mix.wav>` scores the transient analyzer's hits against a ground truth computed independently in numpy from an isolated drum stem. It reports the share of drum hits found, the detections that aren't drum hits, and the onset timing error. `render_check.py --stems` makes the drum stem render. Run it on both songs after changing `TransientAnalyzer`, and compare with the figures in `metrics.md` ("Transients"):
+
+```bat
+python scripts\onset_check.py local\test-audio\hangar-18\renders\stems\drums.wav local\test-audio\hangar-18\renders\reference.wav
+python scripts\onset_check.py local\test-audio\love-come-down\renders\stems\drums.wav local\test-audio\love-come-down\renders\reference.wav
+```
+
+It uses `sane_analyze onsets <stems.wav> <reference.wav>`, which lists every hit as CSV.
+
 ### Host-independent checks: pluginval and the VST3 validator
 
 The render checks only exercise REAPER. `scripts/plugin_check.py` stress-tests the built `SANE.vst3` the way other hosts use it, without any DAW:

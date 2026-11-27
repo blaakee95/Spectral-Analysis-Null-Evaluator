@@ -163,3 +163,150 @@ TEST_CASE ("Non-finite input doesn't poison the envelopes", "[transients]")
         REQUIRE (std::isfinite (b.refDb));
     }
 }
+
+namespace
+{
+/** A dense bed: a loud 60 Hz bass, three sustained tones and noise, about -17 dBFS peak. */
+std::vector<float> bed (double sr, std::size_t length, float bass = 0.1f)
+{
+    auto out = test::noise (length, 0.01f, 21);
+    for (std::size_t i = 0; i < length; ++i)
+    {
+        const double t = static_cast<double> (i) / sr;
+        out[i] += bass * static_cast<float> (std::sin (2.0 * test::kPi * 60.0 * t));
+        for (double f : { 220.0, 440.0, 880.0 })
+            out[i] += 0.03f * static_cast<float> (std::sin (2.0 * test::kPi * f * t));
+    }
+    return out;
+}
+
+/** Adds noise hits starting at `starts` (seconds): a linear rise over `riseMs`, peaking at `peak`, then a 30 ms decay. */
+void addHits (std::vector<float>& x, double sr, const std::vector<double>& starts, double riseMs, float peak = 0.5f, unsigned seed = 22)
+{
+    const auto burst = test::noise (x.size(), 1.0f, seed);
+    const double rise = riseMs * 0.001 * sr;
+    for (double t : starts)
+    {
+        const auto start = static_cast<std::size_t> (t * sr);
+        for (std::size_t i = start; i < x.size() && i < start + static_cast<std::size_t> (rise + 0.25 * sr); ++i)
+        {
+            const double k = static_cast<double> (i - start);
+            const double env = k < rise ? k / rise : std::exp (-(k - rise) / (0.03 * sr));
+            x[i] += peak * burst[i] * static_cast<float> (env);
+        }
+    }
+}
+
+const std::vector<double> kDenseHits = { 0.30, 0.55, 0.80, 1.05, 1.30, 1.55 };
+} // namespace
+
+TEST_CASE ("Onsets mark where each attack starts, and peaks where it tops out, in a dense mix", "[transients][onset]")
+{
+    for (double sr : { 44100.0, 96000.0 })
+        for (double riseMs : { 0.0, 5.0, 20.0 })
+        {
+            INFO ("sample rate " << sr << ", rise " << riseMs << " ms");
+            auto ref = bed (sr, static_cast<std::size_t> (1.9 * sr));
+            addHits (ref, sr, kDenseHits, riseMs);
+            const auto r = run (sr, ref, ref);
+
+            REQUIRE (r.onsets.size() == kDenseHits.size());
+            for (std::size_t i = 0; i < r.onsets.size(); ++i)
+            {
+                const auto& e = r.onsets[i];
+                const double onsetMs = (e.timeSeconds - kDenseHits[i]) * 1000.0;
+                const double peakMs = (static_cast<double> (e.peakBlock) * 0.001 - kDenseHits[i]) * 1000.0;
+                // At the start: within a block, or, for a slow attack, before a third of the way up
+                // (where the hit clears the bed). The peak is the loudest block of the attack: the top
+                // of the rise, or a little later for these noise hits, whose loudest sample can fall
+                // a few ms into the decay.
+                CHECK (onsetMs >= -1.5);
+                CHECK (onsetMs <= std::max (1.5, riseMs / 3.0));
+                CHECK (peakMs >= riseMs - 1.5);
+                CHECK (peakMs <= riseMs + 10.0);
+                CHECK (e.peakBlock >= e.block);
+            }
+        }
+}
+
+TEST_CASE ("Hits are found under a loud bass", "[transients][onset]")
+{
+    constexpr double sr = 48000.0;
+    auto ref = bed (sr, static_cast<std::size_t> (1.9 * sr), 0.4f); // bass about 8 dB below the hits
+    addHits (ref, sr, kDenseHits, 2.0);
+    const auto r = run (sr, ref, ref);
+    REQUIRE (r.onsets.size() == kDenseHits.size());
+    for (std::size_t i = 0; i < r.onsets.size(); ++i)
+        CHECK (std::abs (r.onsets[i].timeSeconds - kDenseHits[i]) <= 0.003);
+}
+
+TEST_CASE ("Sustained sound without hits gives no onsets", "[transients][onset]")
+{
+    constexpr double sr = 44100.0;
+    const std::size_t n = static_cast<std::size_t> (2.0 * sr);
+    std::vector<float> x (n);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const double t = static_cast<double> (i) / sr;
+        const double tremolo = std::pow (10.0, -3.0 * (1.0 + std::sin (2.0 * test::kPi * 6.0 * t)) / 20.0); // 6 dB at 6 Hz
+        const double vibrato = 440.0 * (t + 0.0012 * std::sin (2.0 * test::kPi * 5.0 * t));                // about +-20 cents
+        const double swell = 0.5 * (1.0 - std::cos (2.0 * test::kPi * 0.5 * t));                             // a slow bass swell
+        x[i] = static_cast<float> (0.2 * tremolo * std::sin (2.0 * test::kPi * 220.0 * t) + 0.1 * std::sin (2.0 * test::kPi * vibrato)
+                                   + 0.3 * swell * std::sin (2.0 * test::kPi * 55.0 * t));
+    }
+    CHECK (run (sr, x, x).onsets.empty());
+}
+
+TEST_CASE ("A flam reads as two hits", "[transients][onset]")
+{
+    constexpr double sr = 44100.0;
+    auto ref = bed (sr, static_cast<std::size_t> (1.0 * sr));
+    addHits (ref, sr, { 0.40, 0.43 }, 0.0, 0.5f); // 30 ms apart
+    const auto r = run (sr, ref, ref);
+    REQUIRE (r.onsets.size() == 2);
+    CHECK (std::abs (r.onsets[0].timeSeconds - 0.40) <= 0.0015);
+    CHECK (std::abs (r.onsets[1].timeSeconds - 0.43) <= 0.0015);
+}
+
+TEST_CASE ("A slow attack is measured at its peak", "[transients][onset]")
+{
+    // The reference's hits rise over 20 ms. The stems are the same, but 6 dB down from 10 to 40 ms
+    // into each hit, through the peak: a fixed 10 ms window from the onset would miss that.
+    constexpr double sr = 44100.0;
+    auto ref = bed (sr, static_cast<std::size_t> (1.9 * sr));
+    addHits (ref, sr, kDenseHits, 20.0);
+    auto stems = ref;
+    for (double t : kDenseHits)
+        for (auto i = static_cast<std::size_t> ((t + 0.010) * sr); i < static_cast<std::size_t> ((t + 0.040) * sr); ++i)
+            stems[i] *= 0.5f;
+    const auto r = run (sr, stems, ref);
+    REQUIRE (r.onsets.size() == kDenseHits.size());
+    for (const auto& e : r.onsets)
+        CHECK (e.attackDeltaDb == Catch::Approx (-6.0).margin (1.0));
+}
+
+TEST_CASE ("Each hit says whether the stems carry it", "[transients][onset]")
+{
+    constexpr double sr = 44100.0;
+    const auto plain = bed (sr, static_cast<std::size_t> (1.9 * sr));
+    auto ref = plain;
+    addHits (ref, sr, kDenseHits, 0.0);
+
+    // All the stems: they carry every hit, exactly as the reference does.
+    for (const auto& e : run (sr, ref, ref).onsets)
+        CHECK (e.stemsHit == Catch::Approx (1.0).margin (1e-4));
+
+    // A main input without the hits (another instrument's hits in the reference).
+    const auto without = run (sr, plain, ref);
+    REQUIRE (without.onsets.size() == kDenseHits.size());
+    for (const auto& e : without.onsets)
+        CHECK (e.stemsHit < 0.25f);
+
+    // A main input with only the hits: they're clearer there than in the mix.
+    std::vector<float> hitsOnly (ref.size(), 0.0f);
+    addHits (hitsOnly, sr, kDenseHits, 0.0);
+    const auto only = run (sr, hitsOnly, ref);
+    REQUIRE (only.onsets.size() == kDenseHits.size());
+    for (const auto& e : only.onsets)
+        CHECK (e.stemsHit >= 0.9f);
+}

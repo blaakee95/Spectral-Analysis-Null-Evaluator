@@ -109,22 +109,55 @@ What to expect:
 **History strip:** phase deviation |phase|, neutral at 0° and full violet from 90°, faded where coherence is low.
 
 ### Transients (`dsp/analysis/TransientAnalyzer`, Transients tab)
-Compares the attacks of the stems with the reference's. Spectrum frames (about 23 ms) are too coarse for this, so it runs in the time domain on the mid (or side) signals.
+Compares the attacks of the stems with the reference's. It runs on the mid (or side) signals, at 1 ms resolution: the spectrum's frames (about 23 ms) are too coarse for this.
 
-- **Envelope:** per 1 ms block, the peak |x|, with instant attack and a 20 ms release, in dBFS. Both signals are treated identically.
-- **Onsets** are detected in the reference: the envelope rises ≥ 6 dB above its minimum over the previous 10 ms, is at least −50 dBFS, and is ≥ 50 ms after the previous onset.
-- **Per onset**, reported 20 ms after it:
+- **Envelope:** per 1 ms block, the peak |x|, with instant attack and a 20 ms release, in dBFS. Both signals are treated identically. This is what the view draws.
+- **Hits are found in the reference, in two steps.** Detection finds *that* there's a hit; refinement finds *where* its attack starts and peaks.
 
-      attack difference = peak(stems) − peak(reference)       over [onset, onset + 10 ms)     negative: softer attack
+**1. Detection, by spectral flux.** This is the standard onset-detection function: it sees hits in high frequencies that a dense mix's broadband level hides.
+- A Hann-windowed STFT of the reference, a quarter of the spectrum's FFT size (1024 points at 44.1/48 kHz), every 2 ms.
+- Per frame, each bin's level is log10(1 + 10⁴·|X|), with |X| scaled so a full-scale sine reads 1. The flux is the mean, over bins, of how far each level rises above the level 3 frames (6 ms) earlier, max-filtered over ±1 bin. Max-filtering keeps vibrato and tremolo from reading as hits.
+- A frame is a candidate when its flux is higher than that of the next frame and of every frame in the previous 20 ms, and at least 2 × the median flux of the previous 100 ms, plus 0.02. The median tracks how busy the music is, so busy passages need a clearer hit. A single hit doesn't move the median, so a second hit just after it (a flam) still counts. Candidates are at least 25 ms apart. The two threshold values were chosen by sweeping them on both test songs (below): 2 × median + 0.02 cut false hits by about a third against a fixed margin, for a few percent of drum hits.
+
+**2. Onset and peak**, on the reference's 1 ms block peaks and envelope, so the markers line up with what the view draws:
+- **Floor:** the envelope's lowest block in the 25 ms before the candidate (the latest, if several).
+- **Peak:** the highest block peak from the floor to 20 ms after the candidate.
+- **Onset:** where the attack starts. The threshold is 10% of the way from the floor to the peak (in amplitude), but at least the highest block peak in the 8 ms before the floor (the background just before the hit). Walking back from the peak, the onset is the last crossing of that threshold. Dips below it of up to 3 ms are stepped over, because a low tone's block peaks dip at its zero crossings. In a dense mix the background bobs above a low threshold well before the hit, so the first crossing would be early.
+- If the envelope rises less than 3 dB (the hit is masked by sustained sound), the onset stays at the candidate's frame.
+- Hits whose peak is below −50 dBFS, or whose onset is within 25 ms of the previous one, are dropped.
+
+**Does the main input carry the hit?** Hits are found in the reference only. The stems get the same spectral flux, from the same FFT, and each hit records `stemsHit`: the stems' largest flux over the candidate frame and its neighbours, divided by the reference's, capped at 4. A full stem sum reads about 1 (0.86–1.1 on the test songs). With one stem on the main input, that stem's own hits read 1 or more, because the stem is clearer than the mix. Hits by instruments that aren't on the main input read near 0. The view draws a hit faint (20% opacity) at 0.25 or less, fading in until 0.6 (`ui::hitOpacity`): its marker, its history bar and its tick in the capture bar. With only the drum stem on the main input, 2–4% of drum hits fade. On Love Come Down 70% of other instruments' hits fade (median 0.09). On Hangar 18 only about 25% do, because in thrash the drums mostly hit along with the guitars, so many of those hits have drums in them. The figures don't change: a faint hit is measured like any other.
+
+**Onset, not peak.** The marker sits at the onset: that's a hit's timing, where DAW transient markers and drum triggers put it, and the reference point for pre-echo. A peak's position moves with the attack's speed, and on a kick it's often a low-frequency crest several ms after the click. The peak is where the level is measured.
+
+**Per hit**, reported 23 ms after its candidate:
+
+      attack difference = peak(stems) − peak(reference)       over [onset, peak + 2 ms]           negative: softer attack
+      rise              = peak − onset (ms)
       pre-echo          = energy(stems) − energy(reference)   over [onset − 20 ms, onset − 2 ms)  positive: energy before the hit
 
-  Pre-echo is 0 where both signals are below −90 dBFS.
+  The attack window runs to the reference's actual peak, so slow attacks aren't cut short. Pre-echo is 0 where both signals are below −90 dBFS.
 
-In the live view both are raw level ratios, so a broadband level offset shows up in them too, as it does in the spectrum view: Love Come Down's +2.5 dB reads as an even thin red band. `sane_analyze` (and so `render_check.py`) reports them **after removing the best-fit gain**, the same way as the "null after gain" figure, so its transient figures show only transient-specific differences. Removing the gain assumes sustained content sets it: in material that's almost all hits, softened attacks also lower the best-fit gain, and the corrected figures understate the damage. The live view is unaffected.
+**Accuracy** (`tests/test_TransientAnalyzer.cpp`, `scripts/onset_check.py`):
+- On synthetic hits over a dense bed (bass, tones, noise), the onset is within 1.5 ms of an instant attack's start. For slower attacks it's within a third of the rise, where the hit clears the bed.
+- Sustained sound with tremolo, vibrato or a slow bass swell gives no hits, and a flam 30 ms apart gives two.
+- On the test songs, `onset_check.py` scores the hits found in the full mix against an independent ground truth taken from the isolated drum stem. "Not a hit" counts the mix's hits that match no hit in any isolated stem (an upper bound on false hits, since the stems' own detection can miss some):
+
+| | Drum hits found | Onset within 2 ms / 5 ms of the drum's attack | Not a hit |
+|---|---|---|---|
+| Hangar 18, drum stem alone | 99% (old: 96%) | 98% / 99% (old: 67% / –) | |
+| Hangar 18, full mix | 80% (old: 41%) | 46% / 82% (old: 23% / –) | 22 of 216 (10%) |
+| Love Come Down, full mix | 86% (old: 72%) | 57% / 74% (old: 49% / –) | 106 of 1621 (7%) |
+
+  Most of the mix's other hits belong to other instruments (guitar, bass, vocals, "other"). They're real hits in the reference, so they're marked even when only the drums play on the main input. Hits are always found in the reference.
+
+  In a mix, the first milliseconds of a drum attack are often under other instruments, so the visible rise starts a little later. Love Come Down is an MP3, whose encoding smears energy up to about 13 ms ahead of attacks.
+
+In the live view both figures are raw level ratios, so a broadband level offset shows up in them too, as it does in the spectrum view: Love Come Down's +2.5 dB reads as an even thin red band. `sane_analyze` (and so `render_check.py`) reports them **after removing the best-fit gain**, the same way as the "null after gain" figure, so its transient figures show only transient-specific differences. Removing the gain assumes sustained content sets it: in material that's almost all hits, softened attacks also lower the best-fit gain, and the corrected figures understate the damage. The live view is unaffected. `sane_analyze onsets` lists every hit (onset, peak, attack difference, pre-echo) as CSV.
 
 **SANE only sees the stem sum.** A separator that smears one stem's attack but puts the missing energy in another stem (usually "other") still sums to an intact attack. These measures catch transient damage that survives in the sum: separators whose stems don't add back up to the mix.
 
-**View:** the last 2 s of both envelopes. The reference is a gray fill and the stems a yellow line, with the gap red where the stems are louder and blue where they're softer. Each onset gets a ▼ marker labelled with its attack difference. **History strip:** the onsets of the last 8 s as bars (up/red = sharper, down/blue = softer, full height at ±6 dB), with an orange dot where pre-echo exceeds 6 dB.
+**View:** the last 2 s of both envelopes. The reference is a gray fill and the stems a yellow line, with the gap red where the stems are louder and blue where they're softer. Each hit gets a ▼ marker at its onset, labelled with its attack difference. In a snapshot, the selected hit also gets a dotted line at its peak, and its line above the view gives the rise. **History strip:** the hits of the last 8 s as bars (up/red = sharper, down/blue = softer, full height at ±6 dB), with an orange dot where pre-echo exceeds 6 dB.
 
 _Planned: level match._
 

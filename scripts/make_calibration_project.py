@@ -143,7 +143,8 @@ SECTIONS = [
      lambda p, rng, n: (p, p + 0.1 * np.sin(2 * np.pi * 440.0 * np.arange(n) / RATE))),
     ("Softened attacks",
      "Hits every 0.5 s over very quiet noise. The reference hits start instantly; the stems' hits fade in over 20 ms. "
-     "Transients: a marker on every hit reading about −8 dB (softer), and the yellow line rising later than the gray at each "
+     "Transients: a marker at the start of every hit (where the gray rises) reading about −8 dB (softer), and the yellow "
+     "line rising later than the gray at each "
      "hit. Spectrum: the stems a few dB below the reference everywhere (the slower attacks carry less energy). Summary: "
      "Level about −2.8 dB.",
      None),  # built below: needs both versions of the hits

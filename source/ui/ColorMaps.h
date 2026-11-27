@@ -122,6 +122,20 @@ inline Rgba fitColor (float fitDb, float shareDb, float levelDb) noexcept
     return detail::mix (palette::background, cell, fitVisibility (shareDb) * detail::levelVisibility (levelDb));
 }
 
+/** A hit is drawn faint where the stems hardly have it (OnsetEvent::stemsHit, the stems' spectral rise
+    against the reference's), as when the main input is one stem and the hit is another instrument's:
+    fully faint at kHitFadedBelow or less, full from kHitShownFrom. A full stem sum reads about 1. */
+inline constexpr float kHitFadedBelow = 0.25f;
+inline constexpr float kHitShownFrom = 0.6f;
+inline constexpr float kHitFadedOpacity = 0.2f;
+
+/** Opacity (kHitFadedOpacity..1) of a hit's marker for its OnsetEvent::stemsHit. */
+inline float hitOpacity (float stemsHit) noexcept
+{
+    const float t = std::clamp ((stemsHit - kHitFadedBelow) / (kHitShownFrom - kHitFadedBelow), 0.0f, 1.0f);
+    return kHitFadedOpacity + (1.0f - kHitFadedOpacity) * t;
+}
+
 /** Colour of an onset marker for its attack difference (dB): blue when the stems' attack is softer,
     red when sharper, neutral when matched, saturating at kOnsetRangeDb. */
 inline Rgba onsetColor (float attackDeltaDb) noexcept

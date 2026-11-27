@@ -13,6 +13,10 @@
 //       packet the analysis received must match the mid of the renders at its song position.
 //       Exit 0 if it matches, 1 if not.
 //
+//   sane_analyze onsets <stems.wav> <reference.wav>
+//       Prints every onset the transient analyzer finds in the reference, as CSV: onset and peak
+//       times, attack difference, pre-echo and the reference's peak (scripts/onset_check.py).
+//
 //   sane_analyze frames <stems.wav> <reference.wav> <out.bin>
 //       Writes every spectrum frame the analyzer produces for the files' mids (FrameDump.h), for
 //       comparison with an independent implementation (scripts/reference_check.py).
@@ -21,6 +25,9 @@
 #include "NullReport.h"
 #include "TapCheck.h"
 #include "WavFile.h"
+#include "dsp/analysis/TransientAnalyzer.h"
+
+#include <algorithm>
 
 #include <cmath>
 #include <cstdio>
@@ -38,6 +45,7 @@ int usage()
                           "  sane_analyze identical <a.wav> <b.wav>\n"
                           "  sane_analyze null <stems.wav> <reference.wav> [--json]\n"
                           "  sane_analyze tap <dump> <stems.wav> <reference.wav> [--tolerance x] [--min-coverage f]\n"
+                          "  sane_analyze onsets <stems.wav> <reference.wav>\n"
                           "  sane_analyze frames <stems.wav> <reference.wav> <out.bin>\n");
     return 2;
 }
@@ -110,6 +118,30 @@ int main (int argc, char** argv)
             std::fprintf (stderr, "error: %s\n", error.c_str());
             return 2;
         }
+        return 0;
+    }
+
+    if (std::strcmp (argv[1], "onsets") == 0)
+    {
+        // Every onset the transient analyzer finds in the reference's mid, as CSV, for checking the
+        // detector against a ground truth (scripts/onset_check.py).
+        if (a.sampleRate != b.sampleRate)
+        {
+            std::fprintf (stderr, "error: the files have different sample rates\n");
+            return 2;
+        }
+        auto s = tapMid (a), r = tapMid (b);
+        const std::size_t n = std::max (s.size(), r.size());
+        s.resize (n, 0.0f);
+        r.resize (n, 0.0f);
+        sane::analysis::TransientAnalyzer analyzer;
+        analyzer.prepare (b.sampleRate);
+        const double blockSeconds = analyzer.blockSeconds();
+        std::printf ("onset_s,peak_s,attack_db,pre_echo_db,ref_peak_db,stems_hit\n");
+        analyzer.push (s.data(), r.data(), n, [] (const sane::analysis::EnvelopeBlock&) {}, [&] (const sane::analysis::OnsetEvent& e) {
+            std::printf ("%.4f,%.4f,%.2f,%.2f,%.2f,%.3f\n", e.timeSeconds, static_cast<double> (e.peakBlock) * blockSeconds, e.attackDeltaDb,
+                         e.preEchoDb, e.refPeakDb, static_cast<double> (e.stemsHit));
+        });
         return 0;
     }
 
