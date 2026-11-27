@@ -4,6 +4,8 @@ What has to be settled before the **first build leaves the VM** (a GitHub releas
 
 ## Blockers: permanent once released
 
+**Deferred (2026-11-26) until the product name is final.** The name "SANE" isn't settled, and the IDs, codes and bundle names below are best chosen together with it (the plugin code and bundle name usually derive from the name). Leave the placeholders in place until then. Working preference so far: vendor name "SANE contributors". Open questions for that decision: the 4-character manufacturer and plugin codes, and the macOS bundle domain (a reverse domain the owner controls, such as `io.github.<account>`, rather than `com.SANEcontributors`, which nobody owns).
+
 ### Plugin and manufacturer IDs (`config.h`)
 
 `PLUG_UNIQUE_ID 'Sane'` and `PLUG_MFR_ID 'Snfx'` are **placeholders**.
