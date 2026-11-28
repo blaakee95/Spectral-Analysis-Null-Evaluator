@@ -1,6 +1,6 @@
 # SANE: notes for coding agents
 
-SANE is a VST3 plugin (iPlug2) that compares summed stems (main input) against a reference mix (sidechain). Read `README.md` for the layout, `.dev/docs/dev-environment.md` for the environment and testing, `.dev/docs/metrics.md` for what each analysis computes, and `docs/manual.md` for how users read the views. Developer docs are in `.dev/docs/` (index: `.dev/docs/README.md`); `docs/` is for user-facing material.
+SANE is a VST3 plugin (iPlug2) that compares summed stems (main input) against a reference mix (sidechain). Read `README.md` for the layout, `.dev/docs/architecture.md` for how the parts, threads and data flow fit together (the single source of truth: update it when a change moves a boundary it describes), `.dev/docs/dev-environment.md` for the environment and testing, `.dev/docs/metrics.md` for what each analysis computes, and `docs/manual.md` for how users read the views. Developer docs are in `.dev/docs/` (index: `.dev/docs/README.md`); `docs/` is for user-facing material.
 
 **Rebuilding or setting up a VM?** Follow `.dev/docs/dev-env-restore.md` step by step. It says which steps need the user (GUI, accounts, the cloud drive): stop and ask at those instead of guessing.
 
