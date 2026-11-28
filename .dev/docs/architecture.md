@@ -171,7 +171,7 @@ CaptureSnapshot ──► worker: CaptureAnalysis(mid) ┐
 
 | Parameter | Values | Read by |
 |---|---|---|
-| `kParamDeltaMode` ("Delta view") | Level, Residual, Fit | Spectrum overlay and delta history (linked controls) |
+| `kParamDeltaMode` ("Spectrum mode") | Level, Residual, Fit | Spectrum overlay and delta history (linked controls) |
 | `kParamView` ("View") | Spectrum, Phase, Transients | `UpdateViewVisibility` |
 | `kParamStereo` ("Mid/Side") | Mid, Side | `OnIdle`, so it works when automated with the editor closed |
 

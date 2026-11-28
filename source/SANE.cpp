@@ -42,7 +42,7 @@ void forEachCaptureView(IGraphics& g, F&& f)
 SANE::SANE(const InstanceInfo& info)
 : iplug::Plugin(info, MakeConfig(kNumParams, kNumPresets))
 {
-  GetParam(kParamDeltaMode)->InitEnum("Delta view", kDeltaModeLevel, kDeltaModeLabels);
+  GetParam(kParamDeltaMode)->InitEnum("Spectrum mode", kDeltaModeLevel, kDeltaModeLabels);
   GetParam(kParamView)->InitEnum("View", kViewSpectrum, kViewLabels);
   GetParam(kParamStereo)->InitEnum("Mid/Side", kStereoMid, kStereoLabels);
 
