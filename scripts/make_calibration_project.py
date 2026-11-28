@@ -18,7 +18,6 @@ time and, by the end of each section, the summary line covers only that section.
 
 import argparse
 import pathlib
-import struct
 import sys
 import uuid
 
@@ -27,7 +26,9 @@ try:
 except ImportError:
     sys.exit("make_calibration_project needs numpy: python -m pip install numpy")
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+from sane_audio import peaking as _peaking, write_wav as _write_wav  # noqa: E402
+from sane_common import REPO as ROOT  # noqa: E402
+
 RATE = 44100
 SECTION_S = 12.0  # longer than the summary's 10 s span, so it reads one section by the end of each
 GAP_S = 1.0
@@ -55,23 +56,9 @@ def pink_noise(n, rng):
     return x * 10 ** (LEVEL_DB / 20) / np.sqrt(np.mean(x**2))
 
 
-def biquad(x, b, a):
-    b, a = np.asarray(b, float) / a[0], np.asarray(a, float) / a[0]
-    y = np.zeros_like(x)
-    x1 = x2 = y1 = y2 = 0.0
-    for i, v in enumerate(x):
-        out = b[0] * v + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2
-        x2, x1, y2, y1 = x1, v, y1, out
-        y[i] = out
-    return y
-
-
 def peaking(x, f0, gain_db, q):
-    """RBJ peaking EQ."""
-    A = 10 ** (gain_db / 40)
-    w = 2 * np.pi * f0 / RATE
-    al = np.sin(w) / (2 * q)
-    return biquad(x, [1 + al * A, -2 * np.cos(w), 1 - al * A], [1 + al / A, -2 * np.cos(w), 1 - al / A])
+    """RBJ peaking EQ at RATE."""
+    return _peaking(x, RATE, f0, gain_db, q)
 
 
 def highs_removed(x, lo, hi):
@@ -173,10 +160,7 @@ def build_audio(rng):
 
 def write_wav(path, x):
     """Stereo 32-bit float WAV with the same signal on both channels."""
-    data = np.repeat(np.asarray(x, "<f4")[:, None], 2, axis=1).tobytes()
-    fmt = struct.pack("<HHIIHH", 3, 2, RATE, RATE * 8, 8, 32)
-    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + data
-    path.write_bytes(b"RIFF" + struct.pack("<I", len(body)) + body)
+    _write_wav(path, [x, x], RATE)
 
 
 # ---------------------------------------------------------------------------------------------

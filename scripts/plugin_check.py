@@ -30,7 +30,8 @@ import sys
 import urllib.request
 import zipfile
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+from sane_common import REPO, fail_setup
+
 TOOLS = REPO / "local" / "tools"
 LOGS = REPO / "local" / "plugin-check"
 PLUGIN = REPO / "build" / "vs" / "out" / "SANE.vst3"
@@ -48,11 +49,6 @@ VALIDATOR = VST3SDK_DIR / "build" / "bin" / "Release" / "validator.exe"
 # Wider than pluginval's defaults: odd and extreme block sizes are where hosts differ most.
 SAMPLE_RATES = "22050,44100,48000,88200,96000,192000"
 BLOCK_SIZES = "1,17,64,333,512,1024,4096"
-
-
-def fail_setup(msg):
-    print(f"setup error: {msg}", file=sys.stderr)
-    sys.exit(2)
 
 
 def run(cmd, log=None, **kwargs):

@@ -14,7 +14,6 @@ RESULT: PASS or RESULT: FAIL, and exits 1 on failure. See .dev/docs/verification
 """
 
 import argparse
-import os
 import pathlib
 import struct
 import subprocess
@@ -26,8 +25,8 @@ try:
 except ImportError:
     sys.exit("reference_check needs numpy: python -m pip install numpy")
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-ANALYZE = ROOT / "build" / "vs" / "Release" / "sane_analyze.exe"
+from sane_audio import mid, peaking, read_wav, write_wav  # noqa: E402
+from sane_common import ANALYZER_BUILD_HINT, RELEASE_ANALYZER as ANALYZE  # noqa: E402
 
 # ------------------------------------------------------------------------------------------
 # The spec, as numbers (metrics.md)
@@ -206,76 +205,7 @@ def sane_frames(stems_wav, ref_wav, workdir):
 
 
 # ------------------------------------------------------------------------------------------
-# WAV I/O (enough for float32 and 16/24-bit PCM)
-
-def write_wav(path, channels, rate):
-    x = np.asarray(channels, dtype="<f4")
-    if x.ndim == 1:
-        x = x[None, :]
-    frames = x.T.tobytes()
-    fmt = struct.pack("<HHIIHH", 3, x.shape[0], int(rate), int(rate) * 4 * x.shape[0], 4 * x.shape[0], 32)
-    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(frames)) + frames
-    pathlib.Path(path).write_bytes(b"RIFF" + struct.pack("<I", len(body)) + body)
-
-
-def read_wav(path):
-    data = pathlib.Path(path).read_bytes()
-    pos, fmt, samples = 12, None, None
-    while pos + 8 <= len(data):
-        cid, size = data[pos : pos + 4], struct.unpack_from("<I", data, pos + 4)[0]
-        body = data[pos + 8 : pos + 8 + size]
-        if cid == b"fmt ":
-            tag, ch, rate, _, _, bits = struct.unpack_from("<HHIIHH", body)
-            if tag == 0xFFFE:
-                tag = struct.unpack_from("<H", body, 24)[0]
-            fmt = (tag, ch, rate, bits)
-        elif cid == b"data":
-            samples = body
-        pos += 8 + size + (size & 1)
-    tag, ch, rate, bits = fmt
-    if tag == 3 and bits == 32:
-        x = np.frombuffer(samples, "<f4").astype(float)
-    elif tag == 3 and bits == 64:
-        x = np.frombuffer(samples, "<f8")
-    elif tag == 1 and bits == 16:
-        x = np.frombuffer(samples, "<i2") / 32768.0
-    elif tag == 1 and bits == 24:
-        b = np.frombuffer(samples, np.uint8).reshape(-1, 3).astype(np.int32)
-        v = b[:, 0] | (b[:, 1] << 8) | (b[:, 2] << 16)
-        x = np.where(v >= 1 << 23, v - (1 << 24), v) / 8388608.0
-    elif tag == 1 and bits == 32:
-        x = np.frombuffer(samples, "<i4") / 2147483648.0
-    else:
-        raise ValueError(f"{path}: unsupported WAV format {fmt}")
-    return x.reshape(-1, ch).T, rate
-
-
-def mid(channels):
-    """The tap's mid: the mean of the first two channels, or the only one (in float32, as the plugin)."""
-    c = np.asarray(channels, dtype=np.float32)
-    if c.shape[0] >= 2:
-        return ((c[0] + c[1]) * np.float32(0.5)).astype(float)
-    return c[0].astype(float)
-
-
-# ------------------------------------------------------------------------------------------
 # Synthetic signals
-
-def biquad_peaking(x, rate, f0, gain_db, q):
-    a = 10 ** (gain_db / 40)
-    w = 2 * np.pi * f0 / rate
-    alpha = np.sin(w) / (2 * q)
-    b = np.array([1 + alpha * a, -2 * np.cos(w), 1 - alpha * a])
-    den = np.array([1 + alpha / a, -2 * np.cos(w), 1 - alpha / a])
-    b, den = b / den[0], den / den[0]
-    y = np.zeros_like(x)
-    x1 = x2 = y1 = y2 = 0.0
-    for i, v in enumerate(x):  # plain loop: clear, and fast enough for a few seconds
-        out = b[0] * v + b[1] * x1 + b[2] * x2 - den[1] * y1 - den[2] * y2
-        x2, x1, y2, y1 = x1, v, y1, out
-        y[i] = out
-    return y
-
 
 def synthetic_cases(rate, seconds=3.0):
     rng = np.random.default_rng(int(rate))
@@ -291,7 +221,7 @@ def synthetic_cases(rate, seconds=3.0):
     gate = ((t % 1.0) < 0.6).astype(float)  # on 0.6 s, off 0.4 s: attack and release
     return {
         "level offset and extra noise": (0.7 * noise + 0.02 * other, noise),
-        "peaking cut, 5-sample delay": (delayed(biquad_peaking(noise, rate, 1000.0, -9.0, 1.5), 5), noise),
+        "peaking cut, 5-sample delay": (delayed(peaking(noise, rate, 1000.0, -9.0, 1.5), 5), noise),
         "polarity flip": (-noise, noise),
         "gated tones, one missing": ((tones - 0.2 * np.sin(2 * np.pi * 3150.0 * t)) * gate, tones * gate),
         "stereo (mid only)": (np.vstack([noise + other, noise - other]), np.vstack([noise, noise])),
@@ -391,7 +321,7 @@ def main():
     ap.add_argument("reference", nargs="?", help="reference render (WAV)")
     args = ap.parse_args()
     if not ANALYZE.exists():
-        sys.exit(f"build sane_analyze first: cmake --build --preset vs-release --target sane_analyze ({ANALYZE} missing)")
+        sys.exit(f"build sane_analyze first: {ANALYZER_BUILD_HINT} ({ANALYZE} missing)")
 
     failures = 0
     with tempfile.TemporaryDirectory(prefix="sane-ref-") as work:

@@ -36,17 +36,13 @@ import subprocess
 import sys
 import time
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+from sane_common import fail_setup, find_analyzer
+
 VARIANTS = ("sane", "bypass", "reference")
 BASELINE_TOLERANCE_DB = 0.1
 PHASE_DEG_TOLERANCE = 2.0
 PHASE_COHERENCE_TOLERANCE = 0.02
 FIT_CELL = 13  # width of one band's column in the --stems table
-
-
-def fail_setup(msg):
-    print(f"setup error: {msg}", file=sys.stderr)
-    sys.exit(2)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -346,16 +342,6 @@ def render(reaper, rpp, wav, timeout, tap_dump=None):
     if not wav.exists():
         fail_setup(f"REAPER finished but {wav} was not written")
     print(f"  rendered {wav.name} in {time.time() - started:.1f} s")
-
-
-def find_analyzer(explicit):
-    if explicit:
-        return pathlib.Path(explicit)
-    for rel in ("build/vs/Release/sane_analyze.exe", "build/vs/Debug/sane_analyze.exe", "build/tests/sane_analyze"):
-        p = REPO / rel
-        if p.exists():
-            return p
-    fail_setup("sane_analyze not found; build it (cmake --build --preset vs-release --target sane_analyze) or pass --analyze")
 
 
 def run_tool(tool, *args):

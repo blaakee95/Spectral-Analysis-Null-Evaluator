@@ -16,6 +16,7 @@ Docs for working on SANE. User-facing material is in [`docs/`](../../docs/): the
 | [verification-plan.md](verification-plan.md) | How we prove the display is accurate: the tap, known-answer tests, what's done and what's next | Working on analysis correctness, or wondering how far it's verified |
 | [release-checklist.md](release-checklist.md) | What must be settled before the first public build, and why some of it can never change afterwards | Before any build leaves the VM |
 | [`scripts/backup_test_audio.py`](../../scripts/backup_test_audio.py) | Backs up and restores the test songs and REAPER's settings; usage in its docstring | After changing baselines or test projects, or restoring |
+| [`scripts/sane_common.py`](../../scripts/sane_common.py), [`scripts/sane_audio.py`](../../scripts/sane_audio.py) | Helpers the scripts share: the repo layout, finding `sane_analyze`, setup errors (standard library only); WAV I/O, the plugin's mid, a peaking EQ (numpy) | Writing or changing a script |
 
 Where things live:
 - `.dev/` holds developer material.

@@ -26,13 +26,14 @@ source/
   dsp/analysis/       analysis in plain C++ (no framework), unit-tested
   dsp/correction/     artifact-correction processors (planned)
   dsp/safety/         output guard (NaN/Inf -> silence, hard clip at 0 dBFS)
-  ui/                 editor controls: spectrum overlay, delta history, colour maps
+  ui/                 editor controls: spectrum overlay, delta history, colour maps, shared drawing helpers
 tests/                Catch2 tests; test signals are generated in code
 tools/                sane_analyze: offline null/passthrough checks on rendered WAVs, tap and frame dumps
 scripts/              render_check.py: headless REAPER render checks; plugin_check.py: pluginval + VST3 validator;
                       reference_check.py: numpy reimplementation of the analysis, compared frame by frame;
                       make_calibration_project.py: synthetic REAPER project with known answers;
-                      backup_test_audio.py: zip/restore the test songs
+                      backup_test_audio.py: zip/restore the test songs;
+                      sane_common.py / sane_audio.py: helpers the scripts share (finding sane_analyze; WAV I/O)
 external/iPlug2/      iPlug2 framework (git submodule, pinned)
 docs/                 user-facing: manual.md (setup, reading the views)
 .dev/docs/            developer docs: metrics.md (what each analysis computes), dev-env-restore.md (rebuild runbook),

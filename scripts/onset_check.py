@@ -28,11 +28,9 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from reference_check import mid, read_wav  # noqa: E402
+from sane_audio import mid, read_wav
+from sane_common import ANALYZER_BUILD_HINT, RELEASE_ANALYZER as ANALYZE
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
-ANALYZE = REPO / "build/vs/Release/sane_analyze.exe"
 BLOCK_MS = 1.0
 RISE_DB = 10.0
 RANGE_DB = 40.0
@@ -107,7 +105,7 @@ def main():
     ap.add_argument("mix", type=pathlib.Path, help="the full mix (WAV)")
     args = ap.parse_args()
     if not ANALYZE.exists():
-        sys.exit(f"{ANALYZE} not found: build sane_analyze in Release")
+        sys.exit(f"{ANALYZE} not found: build sane_analyze in Release ({ANALYZER_BUILD_HINT})")
 
     drums, rate = read_wav(args.drums)
     truth = ground_truth(mid(drums), rate)
