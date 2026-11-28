@@ -15,12 +15,36 @@
 #include "ui/TransientControls.h"
 #endif
 
+namespace
+{
+// Each enum parameter's values, for the parameter and for its tab switch, in the enum's order.
+constexpr std::initializer_list<const char*> kDeltaModeLabels = {"Level", "Residual", "Fit"};
+constexpr std::initializer_list<const char*> kViewLabels = {"Spectrum", "Phase", "Transients"};
+constexpr std::initializer_list<const char*> kStereoLabels = {"Mid", "Side"};
+static_assert(kDeltaModeLabels.size() == kNumDeltaModes && kViewLabels.size() == kNumViews && kStereoLabels.size() == kNumStereo);
+
+#if IPLUG_EDITOR
+static_assert(sane::ui::kNumDeltaViews == kNumDeltaModes, "the Spectrum views read kParamDeltaMode as a ui::DeltaView");
+
+/** The controls that show a capture (ICaptureView). */
+constexpr int kCaptureViewTags[] = {kCtrlTagOverlay, kCtrlTagPhase, kCtrlTagTransient, kCtrlTagHistory, kCtrlTagTransientHistory, kCtrlTagSummary};
+
+template <typename F>
+void forEachCaptureView(IGraphics& g, F&& f)
+{
+  for (int tag : kCaptureViewTags)
+    if (auto* v = dynamic_cast<sane::ui::ICaptureView*>(g.GetControlWithTag(tag)))
+      f(*v);
+}
+#endif
+} // namespace
+
 SANE::SANE(const InstanceInfo& info)
 : iplug::Plugin(info, MakeConfig(kNumParams, kNumPresets))
 {
-  GetParam(kParamDeltaMode)->InitEnum("Delta view", kDeltaModeLevel, {"Level", "Residual", "Fit"});
-  GetParam(kParamView)->InitEnum("View", kViewSpectrum, {"Spectrum", "Phase", "Transients"});
-  GetParam(kParamStereo)->InitEnum("Mid/Side", kStereoMid, {"Mid", "Side"});
+  GetParam(kParamDeltaMode)->InitEnum("Delta view", kDeltaModeLevel, kDeltaModeLabels);
+  GetParam(kParamView)->InitEnum("View", kViewSpectrum, kViewLabels);
+  GetParam(kParamStereo)->InitEnum("Mid/Side", kStereoMid, kStereoLabels);
 
 #if IPLUG_DSP
   SetChannelLabel(ERoute::kInput, 0, "Stems L");
@@ -70,9 +94,9 @@ SANE::SANE(const InstanceInfo& info)
                                .WithColor(kPR, IColor(255, 90, 90, 100))
                                .WithColor(kFR, IColor(0, 0, 0, 0));
     pGraphics->AttachControl(new IVTabSwitchControl(header.GetReducedFromLeft(80.f).GetFromLeft(330.f).GetCentredInside(330.f, 28.f),
-                                                    kParamView, {"Spectrum", "Phase", "Transients"}, "", tabStyle));
+                                                    kParamView, kViewLabels, "", tabStyle));
     pGraphics->AttachControl(new IVTabSwitchControl(header.GetReducedFromLeft(80.f + 330.f + 20.f).GetFromLeft(130.f).GetCentredInside(130.f, 28.f),
-                                                    kParamStereo, {"Mid", "Side"}, "", tabStyle));
+                                                    kParamStereo, kStereoLabels, "", tabStyle));
     // The views share the main area and the strip below it; UpdateViewVisibility shows one set.
     pGraphics->AttachControl(new SummaryControl(summary), kCtrlTagSummary);
     pGraphics->AttachControl(new SpectrumOverlayControl(overlay, kParamDeltaMode), kCtrlTagOverlay);
@@ -85,7 +109,7 @@ SANE::SANE(const InstanceInfo& info)
     // Level / Residual / Fit belongs to the Spectrum view, so it sits in that view's legend row, at the
     // right (attached after the overlay, so it's on top of it and takes the clicks).
     pGraphics->AttachControl(new IVTabSwitchControl(overlay.GetFromTop(18.f).GetReducedFromRight(4.f).GetFromRight(210.f), kParamDeltaMode,
-                                                    {"Level", "Residual", "Fit"}, "",
+                                                    kDeltaModeLabels, "",
                                                     tabStyle.WithValueText(IText(12.f, COLOR_WHITE, kFont))),
                              kCtrlTagDeltaModeSwitch);
 
@@ -124,7 +148,6 @@ void SANE::UpdateViewVisibility()
   pGraphics->GetControlWithTag(kCtrlTagTransient)->Hide(view != kViewTransients);
   pGraphics->GetControlWithTag(kCtrlTagDeltaModeSwitch)->Hide(view != kViewSpectrum);
   pGraphics->GetControlWithTag(kCtrlTagTransientHistory)->Hide(view != kViewTransients);
-
 
   IControl* history = pGraphics->GetControlWithTag(kCtrlTagHistory);
   history->Hide(view == kViewTransients);
@@ -241,7 +264,7 @@ void SANE::OnIdle()
     }
     // Without a sidechain the reference reads as silence: keep that out of the summary.
     if (pk.refPresent)
-      mSummary.push(side ? pk.stemsSide : pk.stems, side ? pk.refSide : pk.ref, AnalysisPacket::kSize);
+      mSummary.push(pk.stemsPart(side), pk.refPart(side), AnalysisPacket::kSize);
     mLastRefPresent = pk.refPresent;
 #ifdef SANE_TEST_HOOKS
     mTapDump.writePacket(pk.songSamplePos, pk.refPresent, pk.droppedBefore, pk.stems, pk.ref, pk.stemsSide, pk.refSide);
@@ -281,8 +304,8 @@ void SANE::OnIdle()
   {
     record(packet);
     refPresent = packet.refPresent;
-    const float* stems = side ? packet.stemsSide : packet.stems;
-    const float* ref = side ? packet.refSide : packet.ref;
+    const float* stems = packet.stemsPart(side);
+    const float* ref = packet.refPart(side);
     mAnalyzer.push(stems, ref, AnalysisPacket::kSize, [&](const sane::analysis::DisplayFrame& frame) {
       latest = frame;
       latest.refPresent = packet.refPresent;
@@ -363,15 +386,13 @@ void SANE::SwitchStereoPart(sane::analysis::StereoPart part)
   mLastCorrelation = 0.f;
 
   // A snapshot was analysed both ways: show the other analysis of the same audio, at the same place.
-  mCapture = part == sane::analysis::StereoPart::Side ? mCapturePair.side : mCapturePair.mid;
+  mCapture = mCapturePair.get(part);
   if (mCapture)
     mSelectedOnset = mCapture->onsetIndexAt(mCursor);
 
 #if IPLUG_EDITOR
   if (IGraphics* pGraphics = GetUI())
-    for (int tag : {kCtrlTagOverlay, kCtrlTagPhase, kCtrlTagTransient, kCtrlTagHistory, kCtrlTagTransientHistory})
-      if (auto* v = dynamic_cast<sane::ui::ICaptureView*>(pGraphics->GetControlWithTag(tag)))
-        v->ClearLive();
+    forEachCaptureView(*pGraphics, [](sane::ui::ICaptureView& v) { v.ClearLive(); });
 #endif
   UpdateCaptureViews();
   SendSummary();
@@ -430,7 +451,7 @@ void SANE::PollPendingCapture()
   }
   // The new snapshot replaces the old one. Show it, unless the user switched to Live meanwhile.
   mCapturePair = std::move(pair);
-  mCapture = mAnalysedPart == sane::analysis::StereoPart::Side ? mCapturePair.side : mCapturePair.mid;
+  mCapture = mCapturePair.get(mAnalysedPart);
   if (mShowWhenReady)
     mShowSnapshot = true;
   // Start one second before the end, roughly where whatever prompted the capture happened.
@@ -527,9 +548,7 @@ void SANE::UpdateCaptureViews()
   state.selectedOnset = mSelectedOnset;
   const sane::ui::CaptureViewState* view = ShowingSnapshot() ? &state : nullptr;
 
-  for (int tag : {kCtrlTagOverlay, kCtrlTagPhase, kCtrlTagTransient, kCtrlTagHistory, kCtrlTagTransientHistory, kCtrlTagSummary})
-    if (auto* v = dynamic_cast<sane::ui::ICaptureView*>(pGraphics->GetControlWithTag(tag)))
-      v->SetCaptureView(view);
+  forEachCaptureView(*pGraphics, [view](sane::ui::ICaptureView& v) { v.SetCaptureView(view); });
 
   if (auto* bar = dynamic_cast<sane::ui::CaptureBarControl*>(pGraphics->GetControlWithTag(kCtrlTagCaptureBar)))
   {

@@ -8,6 +8,7 @@
 #include "dsp/analysis/NullSummary.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
+#include "ui/CaptureView.h" // plain C++: the capture zoom steps
 #ifdef SANE_TEST_HOOKS
 #include "testhooks/TapDump.h"
 #endif
@@ -123,6 +124,9 @@ private:
     bool refPresent;
     double songSamplePos;        // song position of stems[0]; < 0 when the transport is stopped or unknown
     std::uint32_t droppedBefore; // packets dropped just before this one (the analysed audio skips here)
+
+    const float* stemsPart(bool side) const { return side ? stemsSide : stems; }
+    const float* refPart(bool side) const { return side ? refSide : ref; }
   };
 
   // Audio thread -> main thread. Packets are dropped (never waited on) if the queue is full; the
@@ -168,13 +172,18 @@ private:
   struct CapturePair
   {
     std::shared_ptr<const sane::analysis::CaptureAnalysis> mid, side;
+
+    const std::shared_ptr<const sane::analysis::CaptureAnalysis>& get(sane::analysis::StereoPart part) const
+    {
+      return part == sane::analysis::StereoPart::Side ? side : mid;
+    }
   };
   CapturePair mCapturePair;                                         // the latest snapshot, kept in either mode
   std::shared_ptr<const sane::analysis::CaptureAnalysis> mCapture; // the part of it shown (mAnalysedPart)
   long long mCursor = 0;
   bool mPlaying = false;
   double mPlaySpeed = 1.0;
-  int mCaptureZoom = 5; // index into sane::ui::kCaptureZoomSeconds (2 s)
+  int mCaptureZoom = sane::ui::kDefaultCaptureZoom; // index into sane::ui::kCaptureZoomSeconds
   int mSelectedOnset = -1;
   int mLiveBarTicks = 0; // throttles the capture bar's buffered-seconds refresh while live
   bool mShowSnapshot = false; // the mode: false = Live, true = Snapshot (only with a snapshot)
