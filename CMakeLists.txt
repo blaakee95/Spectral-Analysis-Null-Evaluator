@@ -38,7 +38,7 @@ endif()
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # ---------------------------------------------------------------------------
-# sane_dsp: analysis/correction/safety code in plain C++ (no framework). Unit-tested.
+# sane_dsp: analysis and safety code in plain C++ (no framework). Unit-tested.
 # ---------------------------------------------------------------------------
 add_library(sane_dsp STATIC
     source/dsp/analysis/Capture.cpp

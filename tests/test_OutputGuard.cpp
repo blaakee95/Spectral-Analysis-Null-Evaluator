@@ -7,9 +7,9 @@
 
 using sane::safety::guardSamples;
 
-TEST_CASE ("Safe audio passes through untouched", "[guard]")
+TEST_CASE ("Finite audio passes through untouched, overs included", "[guard]")
 {
-    std::vector<float> x { 0.0f, 0.5f, -0.5f, 1.0f, -1.0f };
+    std::vector<float> x { 0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 2.0f, -3.0f, 1e30f, std::numeric_limits<float>::max() };
     const auto original = x;
 
     CHECK (guardSamples (x.data(), x.size()) == 0);
@@ -25,16 +25,4 @@ TEST_CASE ("NaN and infinities become silence", "[guard]")
 
     CHECK (guardSamples (x.data(), x.size()) == 3);
     CHECK (x == std::vector<double> { 0.0, 0.0, 0.0, 0.25 });
-}
-
-TEST_CASE ("Overs are hard-clipped to the ceiling", "[guard]")
-{
-    std::vector<float> x { 2.0f, -3.0f, 0.9f };
-
-    CHECK (guardSamples (x.data(), x.size()) == 2);
-    CHECK (x == std::vector<float> { 1.0f, -1.0f, 0.9f });
-
-    std::vector<float> y { 0.75f, -0.75f };
-    CHECK (guardSamples (y.data(), y.size(), 0.5f) == 2);
-    CHECK (y == std::vector<float> { 0.5f, -0.5f });
 }

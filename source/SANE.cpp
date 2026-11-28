@@ -233,7 +233,7 @@ void SANE::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
     for (int s = 0; s < nFrames; s++)
       outputs[c][s] = inputs[c][s];
 
-    // Never send NaN/Inf or overs to the speakers.
+    // Never pass NaN/Inf on. Overs above 0 dBFS pass: they're legitimate on a floating-point bus.
     sane::safety::guardSamples(outputs[c], static_cast<std::size_t>(nFrames));
   }
 }

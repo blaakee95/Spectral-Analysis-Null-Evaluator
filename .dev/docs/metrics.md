@@ -1,6 +1,6 @@
-# SANE metrics and processors
+# SANE metrics
 
-What each analysis, correction and safety stage does, with formulas and units. Keep this in step with `source/dsp/`.
+What each analysis and the safety stage does, with formulas and units. Keep this in step with `source/dsp/`. SANE measures; it doesn't correct. Its output is its main input, passed through unchanged behind the output guard.
 
 ## Analysis
 
@@ -159,17 +159,7 @@ In the live view both figures are raw level ratios, so a broadband level offset 
 
 **View:** the last 2 s of both envelopes. The reference is a gray fill and the stems a yellow line, with the gap red where the stems are louder and blue where they're softer. Each hit gets a ▼ marker at its onset, labelled with its attack difference. In a snapshot, the selected hit also gets a dotted line at its peak, and its line above the view gives the rise. **History strip:** the hits of the last 8 s as bars (up/red = sharper, down/blue = softer, full height at ±6 dB), with an orange dot where pre-echo exceeds 6 dB.
 
-_Planned: level match._
-
-## Correction
-
-_Planned: artifact-correction processors (see `dsp/correction/`)._
-
 ## Safety
 
 ### Output guard (`dsp/safety/OutputGuard`)
-Applied to every output channel at the end of each block:
-- NaN and ±Inf samples are replaced with 0.
-- All other samples are hard-clipped to ±1.0 (0 dBFS).
-
-It exists to protect ears and monitors from numerical bugs in correction code. It is not a limiter and should never engage on healthy audio.
+Applied to every output channel at the end of each block: NaN and ±Inf samples are replaced with 0, so non-finite samples (from a bug, or a misbehaving plugin upstream) never reach the host. Every finite sample passes untouched, including overs above 0 dBFS, which are legitimate on a floating-point bus. It is not a limiter and doesn't clip: SANE never changes healthy audio. Until 2026-11-28 it also hard-clipped at 0 dBFS, as protection against correction code that SANE no longer plans to have.

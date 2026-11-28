@@ -117,7 +117,7 @@ Save the configured setup as a template project, then take a checkpoint (e.g. `r
 1. Put the stems on tracks routed to a folder/bus track; insert SANE first on the bus.
 2. Put the reference mix on its own track. Set the SANE bus track to 4 channels, add a send from the reference track to that bus on channels 3/4 (SANE's sidechain), and turn off the reference track's master send.
 3. Leave SANE's **pin mapping at the default**: inputs 1–4 on track channels 1–4 (stems L/R, reference L/R), outputs 1–2 on channels 1–2. Don't route the sidechain in the pin connector; the 3/4 send does that. A scrambled pin map makes SANE pass the wrong channels, and its display then compares the wrong signals. `render_check.py` refuses to run on one.
-4. **Keep monitoring volume low** while correction features are in development. SANE's output guard replaces NaN/Inf with silence and hard-clips at 0 dBFS, but a dev build can still produce unpleasant (if clipped) noise.
+4. **Keep monitoring volume low** when trying a dev build. SANE passes its input through unchanged, and its output guard replaces NaN/Inf with silence, but nothing limits the level: a bug, or stems that sum hot, can still be loud.
 
 ### Test audio
 

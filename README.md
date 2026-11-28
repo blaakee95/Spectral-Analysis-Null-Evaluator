@@ -24,8 +24,7 @@ resources/            Windows resource script, icon, font
 source/
   SANE.h / SANE.cpp   iPlug2 plugin class and UI
   dsp/analysis/       analysis in plain C++ (no framework), unit-tested
-  dsp/correction/     artifact-correction processors (planned)
-  dsp/safety/         output guard (NaN/Inf -> silence, hard clip at 0 dBFS)
+  dsp/safety/         output guard (NaN/Inf -> silence)
   ui/                 editor controls: spectrum overlay, delta history, colour maps, shared drawing helpers
 tests/                Catch2 tests; test signals are generated in code
 tools/                sane_analyze: offline null/passthrough checks on rendered WAVs, tap and frame dumps

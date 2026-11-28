@@ -30,7 +30,7 @@ drives the host.
                         │ uses
    ┌────────────────────┴─────────────────────┐        ┌──────────────────────────────┐
    │ sane_dsp: source/dsp/  (plain C++)       │◄───────│ sane_tools: tools/  (+ main  │
-   │   analysis/  safety/  correction/ (empty)│        │ sane_analyze.cpp)            │
+   │   analysis/  safety/                     │        │ sane_analyze.cpp)            │
    └────────────────────▲─────────────────────┘        └──────────────▲───────────────┘
                         │                                             │
                  tests/ (Catch2, sane_tests) ─────────────────────────┘
@@ -64,7 +64,7 @@ Rules:
 | `source/dsp/analysis/Capture` | `CaptureRing` (always recording), `CaptureSnapshot`, `CaptureAnalysis` (a snapshot analysed one way) |
 | `source/dsp/analysis/CapturePlayer` | The snapshot transport: mode, cursor, play/pause and speed, zoom, selected hit. No clock: the plugin passes elapsed time |
 | `source/dsp/analysis/Fft`, `DspMath.h` | The FFT and the shared numeric helpers |
-| `source/dsp/safety/OutputGuard.h` | NaN/Inf → silence, hard clip at 0 dBFS |
+| `source/dsp/safety/OutputGuard.h` | NaN/Inf → silence |
 | `source/ui/` | One header per view, plus `DrawHelpers.h`, `Messages.h`, `CaptureView.h`, `ColorMaps.h`, `SpectrumGeometry.h`, `GLSupport.h` |
 | `tools/` | `sane_analyze`: null reports, onsets, frame dumps and tap checks on WAV files |
 
@@ -196,7 +196,7 @@ which simply means nothing new is recorded. REAPER-specific code exists only in 
 
 | Where | Strategy |
 |---|---|
-| Audio thread | Nothing can fail: no allocation, and a full queue drops (and counts) instead of waiting. Non-finite input is treated as 0 in every analyzer (`sanitize`), and the output guard turns NaN/Inf into silence and clips overs |
+| Audio thread | Nothing can fail: no allocation, and a full queue drops (and counts) instead of waiting. Non-finite input is treated as 0 in every analyzer (`sanitize`), and the output guard turns NaN/Inf into silence |
 | Main thread, editor | Without OpenGL 2.0 the editor isn't created (`hasOpenGL2`) and audio still passes through. Missing or silent inputs show a notice in the view (`referenceNotice`), never an error |
 | Captures | Starting a capture and getting its result are wrapped so that no exception (out of memory, no thread) reaches the host. The earlier snapshot is kept and the capture bar says "Capture failed" for 10 s. Re-allocating the 30 s ring after a sample-rate change (about 92 MB at 192 kHz) is wrapped the same way. A ring that couldn't be allocated stays empty and consistent, records nothing, and is allocated again on the next Capture press |
 | Dropped audio | Marked, never hidden: the capture bar shows "Skipped … of audio", and snapshots mark the gaps |
