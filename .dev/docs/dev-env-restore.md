@@ -88,7 +88,7 @@ Choose **HTTPS** and answer **Yes** to authenticating Git, or the clone in step 
 ## 4. Clone — *Agent*
 ```bash
 mkdir -p /c/.DEV/repos && cd /c/.DEV/repos
-gh repo clone blaakee95/Spectral-Analysis-Null-Effector -- --recurse-submodules
+gh repo clone blaakee95/Spectral-Analysis-Null-Evaluator Spectral-Analysis-Null-Effector -- --recurse-submodules
 cd Spectral-Analysis-Null-Effector
 ```
 

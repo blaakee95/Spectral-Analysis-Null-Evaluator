@@ -1,4 +1,4 @@
-# SANE: Spectral Analysis Null Effector
+# SANE: Spectral Analysis Null Evaluator
 
 An open-source (MIT) VST3 plugin for checking, and eventually correcting, stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they?
 
@@ -48,7 +48,7 @@ local/                git-ignored: test songs (local/test-audio/<song>/) and per
 Clone with submodules:
 
 ```bash
-git clone --recurse-submodules https://github.com/blaakee95/Spectral-Analysis-Null-Effector.git
+git clone --recurse-submodules https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator.git
 # or, in an existing clone:
 git submodule update --init
 ```

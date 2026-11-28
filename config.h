@@ -10,7 +10,7 @@
 #define PLUG_VERSION_STR "0.1.0"
 #define PLUG_UNIQUE_ID 'Sane'
 #define PLUG_MFR_ID 'Snfx'
-#define PLUG_URL_STR "https://github.com/blaakee95/Spectral-Analysis-Null-Effector"
+#define PLUG_URL_STR "https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator"
 #define PLUG_EMAIL_STR ""
 #define PLUG_COPYRIGHT_STR "Copyright (c) 2026 SANE contributors. MIT License."
 #define PLUG_CLASS_NAME SANE

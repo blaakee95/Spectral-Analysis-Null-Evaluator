@@ -69,7 +69,7 @@ enum ECtrlTags
 using namespace iplug;
 using namespace igraphics;
 
-/** SANE: Spectral Analysis Null Effector.
+/** SANE: Spectral Analysis Null Evaluator.
     Main input  = summed stems (insert SANE on the stem group bus).
     Sidechain   = reference master/main mix.
     Passes the main input through unchanged, behind an output safety guard, and shows the

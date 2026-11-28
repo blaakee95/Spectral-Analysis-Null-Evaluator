@@ -54,7 +54,7 @@ Requires Windows 10/11 **Pro, Enterprise or Education** on the host (Hyper-V isn
 Clone *inside* the VM, not through a shared folder (shared folders are slow and blur the isolation):
 
 ```bat
-git clone --recurse-submodules https://github.com/blaakee95/Spectral-Analysis-Null-Effector.git C:\dev\SANE
+git clone --recurse-submodules https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator.git C:\dev\SANE
 ```
 
 If you cloned without `--recurse-submodules`, `external/iPlug2` will be empty and the build steps below will fail. Fetch it with:

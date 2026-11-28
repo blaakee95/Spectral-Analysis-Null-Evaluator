@@ -207,7 +207,7 @@ BEGIN
         BEGIN
             VALUE "FileVersion", "0.1.0"
             VALUE "ProductVersion", "0.1.0"
-            VALUE "FileDescription", "SANE - Spectral Analysis Null Effector"
+            VALUE "FileDescription", "SANE - Spectral Analysis Null Evaluator"
             VALUE "InternalName", "SANE"
             VALUE "ProductName", "SANE"
             VALUE "CompanyName", "SANE contributors"
