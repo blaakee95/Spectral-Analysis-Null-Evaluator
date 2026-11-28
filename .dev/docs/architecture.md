@@ -154,7 +154,9 @@ CaptureSnapshot ──► worker: CaptureAnalysis(mid) ┐
   (`refPresentAt`), and so on. They never re-run the analysis.
 - **Ownership:** the snapshot's audio is shared, immutable, by both analyses. Views hold
   `shared_ptr`s, so a capture stays valid while any view still shows it.
-- **Discarded** only when the sample rate changes, because its positions no longer match. A worker
+- **Discarded** only when the sample rate changes, because its positions no longer match. The ring
+  is re-allocated then too, after the snapshot is dropped and after its own old buffers are freed, so
+  the old and new memory are never needed at once. A worker
   can't be cancelled, so a result that arrives after a discard is dropped (`mDiscardPendingCapture`).
   Hosts also reset plugins when the transport starts or stops; those resets keep the capture.
 - **Playback** advances the cursor by wall-clock time in `OnIdle`, at 1×, 0.5× or 0.25×, and follows
@@ -188,7 +190,7 @@ which simply means nothing new is recorded. REAPER-specific code exists only in 
 |---|---|
 | Audio thread | Nothing can fail: no allocation, and a full queue drops (and counts) instead of waiting. Non-finite input is treated as 0 in every analyzer (`sanitize`), and the output guard turns NaN/Inf into silence and clips overs |
 | Main thread, editor | Without OpenGL 2.0 the editor isn't created (`hasOpenGL2`) and audio still passes through. Missing or silent inputs show a notice in the view (`referenceNotice`), never an error |
-| Captures | Starting a capture and getting its result are wrapped so that no exception (out of memory, no thread) reaches the host. The earlier snapshot is kept and the capture bar says "Capture failed" for 10 s |
+| Captures | Starting a capture and getting its result are wrapped so that no exception (out of memory, no thread) reaches the host. The earlier snapshot is kept and the capture bar says "Capture failed" for 10 s. Re-allocating the 30 s ring after a sample-rate change (about 92 MB at 192 kHz) is wrapped the same way. A ring that couldn't be allocated stays empty and consistent, records nothing, and is allocated again on the next Capture press |
 | Dropped audio | Marked, never hidden: the capture bar shows "Skipped … of audio", and snapshots mark the gaps |
 | `dsp/` | No exceptions by design. Functions take any input (empty, silent, non-finite) and return defined values: floors, `valid` flags, -1 for "none" |
 | Tools | Functions return `bool` plus an error string. `sane_analyze` exits non-zero with a message |

@@ -50,7 +50,10 @@ class CaptureRing
 public:
     static constexpr double kSeconds = 30.0;
 
-    /** Allocates for `seconds` at `sampleRate` (rounded up to whole packets) and clears. */
+    /** Allocates for `seconds` at `sampleRate` (rounded up to whole packets) and clears. The old
+        buffers are freed first, so the two never need to fit in memory together. If the allocation
+        fails, the exception propagates and the ring is left empty and consistent at the new rate:
+        capacity() 0, push() a no-op, snapshot() empty. prepare() can then be retried. */
     void prepare (double sampleRate, double seconds = kSeconds);
     void reset() noexcept;
 

@@ -9,12 +9,22 @@ namespace sane::analysis
 {
 void CaptureRing::prepare (double sampleRate, double seconds)
 {
-    fs = sampleRate;
-    const auto packets = static_cast<std::size_t> (std::ceil (std::max (0.0, sampleRate * seconds) / static_cast<double> (kCapturePacketSize)));
+    // Empty first (consistent: push() checks infoBuf), then build the new buffers aside and move them in.
     for (auto* buf : { &stemsBuf, &refBuf, &stemsSideBuf, &refSideBuf })
-        buf->assign (packets * kCapturePacketSize, 0.0f);
-    infoBuf.assign (packets, CapturePacketInfo {});
+        std::vector<float>().swap (*buf);
+    std::vector<CapturePacketInfo>().swap (infoBuf);
     reset();
+    fs = sampleRate;
+
+    const auto packets = static_cast<std::size_t> (std::ceil (std::max (0.0, sampleRate * seconds) / static_cast<double> (kCapturePacketSize)));
+    std::vector<float> stems (packets * kCapturePacketSize, 0.0f), ref (stems.size(), 0.0f), stemsSide (stems.size(), 0.0f),
+        refSide (stems.size(), 0.0f);
+    std::vector<CapturePacketInfo> info (packets);
+    stemsBuf = std::move (stems);
+    refBuf = std::move (ref);
+    stemsSideBuf = std::move (stemsSide);
+    refSideBuf = std::move (refSide);
+    infoBuf = std::move (info);
 }
 
 void CaptureRing::reset() noexcept

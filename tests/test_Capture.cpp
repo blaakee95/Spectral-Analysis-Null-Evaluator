@@ -199,6 +199,30 @@ TEST_CASE ("An empty capture is harmless", "[capture]")
     CHECK (c.skippedSeconds() == 0.0);
 }
 
+TEST_CASE ("Capture ring: a failed allocation leaves it empty and usable", "[capture]")
+{
+    CaptureRing ring;
+    ring.prepare (kSampleRate, 1.0);
+    const std::vector<float> signal (kCapturePacketSize, 0.5f);
+    ring.push (signal.data(), signal.data(), CapturePacketInfo {});
+    REQUIRE (ring.size() == kCapturePacketSize);
+
+    // More samples than a vector can hold (but no size_t overflow): throws without allocating.
+    REQUIRE_THROWS (ring.prepare (48000.0, 6.25e13));
+    CHECK (ring.capacity() == 0);
+    CHECK (ring.size() == 0);
+    CHECK (ring.sampleRate() == 48000.0);
+    ring.push (signal.data(), signal.data(), CapturePacketInfo {}); // a no-op, not a crash
+    CHECK (ring.size() == 0);
+    CHECK (ring.snapshot().numSamples() == 0);
+
+    // And it recovers on the next prepare.
+    ring.prepare (48000.0, 1.0);
+    CHECK (ring.capacity() >= 48000);
+    ring.push (signal.data(), signal.data(), CapturePacketInfo {});
+    CHECK (ring.size() == kCapturePacketSize);
+}
+
 TEST_CASE ("Capture records where the reference was connected", "[capture]")
 {
     CaptureRing ring;

@@ -232,8 +232,15 @@ void SANE::OnIdle()
     // invalidates the buffered audio and any capture.
     if (sampleRate != mCaptureRing.sampleRate())
     {
-      mCaptureRing.prepare(sampleRate);
-      DiscardSnapshot();
+      DiscardSnapshot(); // first, so its memory can go towards the new ring
+      try
+      {
+        mCaptureRing.prepare(sampleRate);
+      }
+      catch (...)
+      {
+        CaptureFailed(); // the ring is left empty; CaptureNow tries again
+      }
     }
     if (sampleRate != mSummary.sampleRate())
       mSummary.prepare(sampleRate);
@@ -417,8 +424,26 @@ void SANE::SendSummary()
 
 void SANE::CaptureNow()
 {
-  if (mPendingCapture.valid() || mCaptureRing.size() == 0)
-    return; // already analysing, or nothing recorded yet
+  if (mPendingCapture.valid())
+    return; // already analysing
+  if (mCaptureRing.capacity() == 0 && mCaptureRing.sampleRate() > 0.0)
+  {
+    // The ring couldn't be allocated at the last sample-rate change: try again. It starts empty.
+    try
+    {
+      mCaptureRing.prepare(mCaptureRing.sampleRate());
+    }
+    catch (...)
+    {
+      CaptureFailed();
+      return;
+    }
+    mCaptureFailed = false;
+    UpdateCaptureViews();
+    return;
+  }
+  if (mCaptureRing.size() == 0)
+    return; // nothing recorded yet
   mCaptureFailed = false;
 
   // Copying the ring is quick; the analysis (a few hundred ms in Release, seconds in Debug) runs on
