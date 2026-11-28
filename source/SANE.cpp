@@ -221,80 +221,93 @@ void SANE::ProcessBlock(sample** inputs, sample** outputs, int nFrames)
 
 void SANE::OnIdle()
 {
-  const int generation = mAnalysisGeneration.load(std::memory_order_acquire);
-  if (generation != mAnalyzerGeneration)
+  ApplyPendingReset();
+  FollowStereoParam();
+  PollPendingCapture();
+#if IPLUG_EDITOR
+  if (GetUI() != nullptr)
   {
-    mAnalyzerGeneration = generation;
-    const double sampleRate = mAnalysisSampleRate.load(std::memory_order_relaxed);
-    mAnalyzer.prepare(sampleRate);
-    mTransients.prepare(sampleRate);
-    // Hosts also reset plugins when the transport stops or starts. Only a real sample-rate change
-    // invalidates the buffered audio and any capture.
-    if (sampleRate != mCaptureRing.sampleRate())
-    {
-      DiscardSnapshot(); // first, so its memory can go towards the new ring
-      try
-      {
-        mCaptureRing.prepare(sampleRate);
-      }
-      catch (...)
-      {
-        CaptureFailed(); // the ring is left empty; CaptureNow tries again
-      }
-    }
-    if (sampleRate != mSummary.sampleRate())
-      mSummary.prepare(sampleRate);
+    AnalyseQueuedPackets();
+    AdvancePlayback();
+    return;
   }
+#endif
+  // No editor to draw into: keep recording for captures, skip the analysis.
+  AnalysisPacket packet;
+  while (mAnalysisQueue.Pop(packet))
+    RecordPacket(packet);
+}
 
-  // Mid or side (kParamStereo, also automatable with the editor closed).
+void SANE::ApplyPendingReset()
+{
+  const int generation = mAnalysisGeneration.load(std::memory_order_acquire);
+  if (generation == mAnalyzerGeneration)
+    return;
+  mAnalyzerGeneration = generation;
+  const double sampleRate = mAnalysisSampleRate.load(std::memory_order_relaxed);
+  mAnalyzer.prepare(sampleRate);
+  mTransients.prepare(sampleRate);
+  // Hosts also reset plugins when the transport stops or starts. Only a real sample-rate change
+  // invalidates the buffered audio and any capture.
+  if (sampleRate != mCaptureRing.sampleRate())
+  {
+    DiscardSnapshot(); // first, so its memory can go towards the new ring
+    try
+    {
+      mCaptureRing.prepare(sampleRate);
+    }
+    catch (...)
+    {
+      CaptureFailed(); // the ring is left empty; CaptureNow tries again
+    }
+  }
+  if (sampleRate != mSummary.sampleRate())
+    mSummary.prepare(sampleRate);
+}
+
+void SANE::FollowStereoParam()
+{
+  // kParamStereo is read here, not in OnParamChange, so automating it works with the editor closed.
   const auto part = GetParam(kParamStereo)->Int() == kStereoSide ? sane::analysis::StereoPart::Side : sane::analysis::StereoPart::Mid;
   if (part != mAnalysedPart)
     SwitchStereoPart(part);
-  const bool side = mAnalysedPart == sane::analysis::StereoPart::Side;
+}
 
-  PollPendingCapture();
-
-  AnalysisPacket packet;
-  const auto record = [this, side](const AnalysisPacket& pk) {
-    sane::analysis::CapturePacketInfo info;
-    info.songSamplePos = pk.songSamplePos;
-    info.refPresent = pk.refPresent;
-    info.droppedBefore = pk.droppedBefore;
-    mCaptureRing.push(pk.stems, pk.ref, pk.stemsSide, pk.refSide, info); // both, so a snapshot can be read either way
-    if (pk.droppedBefore > 0 && mCaptureRing.sampleRate() > 0.0)
-    {
-      const auto now = std::chrono::steady_clock::now();
-      if (std::chrono::duration<double>(now - mLastDrop).count() > kDropNoticeSeconds)
-        mRecentSkippedSeconds = 0.0; // a new episode
-      mRecentSkippedSeconds += pk.droppedBefore * static_cast<double>(AnalysisPacket::kSize) / mCaptureRing.sampleRate();
-      mLastDrop = now;
-    }
-    // Without a sidechain the reference reads as silence: keep that out of the summary.
-    if (pk.refPresent)
-      mSummary.push(pk.stemsPart(side), pk.refPart(side), AnalysisPacket::kSize);
-    mLastRefPresent = pk.refPresent;
-#ifdef SANE_TEST_HOOKS
-    mTapDump.writePacket(pk.songSamplePos, pk.refPresent, pk.droppedBefore, pk.stems, pk.ref, pk.stemsSide, pk.refSide);
-    mTapDump.writeDrops(mDroppedPackets.load(std::memory_order_relaxed));
-#endif
-  };
-
-#if IPLUG_EDITOR
-  if (GetUI() == nullptr)
-#endif
+void SANE::RecordPacket(const AnalysisPacket& pk)
+{
+  sane::analysis::CapturePacketInfo info;
+  info.songSamplePos = pk.songSamplePos;
+  info.refPresent = pk.refPresent;
+  info.droppedBefore = pk.droppedBefore;
+  mCaptureRing.push(pk.stems, pk.ref, pk.stemsSide, pk.refSide, info); // both, so a snapshot can be read either way
+  if (pk.droppedBefore > 0 && mCaptureRing.sampleRate() > 0.0)
   {
-    // No editor to draw into: keep recording for captures, skip the analysis.
-    while (mAnalysisQueue.Pop(packet))
-      record(packet);
-    return;
+    const auto now = std::chrono::steady_clock::now();
+    if (std::chrono::duration<double>(now - mLastDrop).count() > kDropNoticeSeconds)
+      mRecentSkippedSeconds = 0.0; // a new episode
+    mRecentSkippedSeconds += pk.droppedBefore * static_cast<double>(AnalysisPacket::kSize) / mCaptureRing.sampleRate();
+    mLastDrop = now;
   }
+  // Without a sidechain the reference reads as silence: keep that out of the summary.
+  if (pk.refPresent)
+    mSummary.push(pk.stemsPart(AnalysingSide()), pk.refPart(AnalysingSide()), AnalysisPacket::kSize);
+  mLastRefPresent = pk.refPresent;
+#ifdef SANE_TEST_HOOKS
+  mTapDump.writePacket(pk.songSamplePos, pk.refPresent, pk.droppedBefore, pk.stems, pk.ref, pk.stemsSide, pk.refSide);
+  mTapDump.writeDrops(mDroppedPackets.load(std::memory_order_relaxed));
+#endif
+}
 
 #if IPLUG_EDITOR
+void SANE::AnalyseQueuedPackets()
+{
+  const bool side = AnalysingSide();
   sane::analysis::DisplayFrame latest;
   bool haveFrame = false;
   sane::ui::TransientChunk chunk;
   bool refPresent = true;
 
+  // Envelope blocks and hits go to the transient views in batches (TransientChunk), sent when one fills up.
   const auto sendChunk = [&] {
     if (chunk.numBlocks == 0 && chunk.numOnsets == 0)
       return;
@@ -307,9 +320,10 @@ void SANE::OnIdle()
     chunk.numOnsets = 0;
   };
 
+  AnalysisPacket packet;
   while (mAnalysisQueue.Pop(packet))
   {
-    record(packet);
+    RecordPacket(packet);
     refPresent = packet.refPresent;
     const float* stems = packet.stemsPart(side);
     const float* ref = packet.refPart(side);
@@ -349,38 +363,24 @@ void SANE::OnIdle()
     sane::ui::sendMessage(*this, kCtrlTagOverlay, sane::ui::kMsgTagDisplayFrame, latest);
     sane::ui::sendMessage(*this, kCtrlTagPhase, sane::ui::kMsgTagDisplayFrame, latest);
   }
+}
 
+void SANE::AdvancePlayback()
+{
   // Capture playback: advance the cursor by the time since the last tick.
   const auto now = std::chrono::steady_clock::now();
   const double elapsed = std::chrono::duration<double>(now - mLastIdle).count();
   mLastIdle = now;
-  if (ShowingSnapshot() && mPlaying)
-  {
-    const auto end = static_cast<long long>(mCapture->numSamples()) - 1;
-    mCursor += static_cast<long long>(std::llround(std::min(elapsed, 0.25) * mCapture->sampleRate() * mPlaySpeed));
-    if (mCursor >= end)
-    {
-      mCursor = end;
-      mPlaying = false;
-    }
-    // Follow the most recent hit at or before the cursor.
-    const int next = mCapture->nextOnset(mCursor - static_cast<long long>(mCapture->blockSize()) - 1);
-    const int current = next < 0 ? static_cast<int>(mCapture->onsets().size()) - 1 : next - 1;
-    if (current >= 0 && mCapture->onsetSample(static_cast<std::size_t>(current)) <= mCursor)
-      mSelectedOnset = current;
+  if (mPlayer.advance(elapsed))
     UpdateCaptureViews();
-  }
-  else if (!ShowingSnapshot())
+  else if (!mPlayer.showing() && ++mLiveBarTicks % 12 == 0)
   {
     // Keep the capture bar's buffered-seconds readout and the summary current (about 4 times a second).
-    if (++mLiveBarTicks % 12 == 0)
-    {
-      UpdateCaptureViews();
-      SendSummary();
-    }
+    UpdateCaptureViews();
+    SendSummary();
   }
-#endif
 }
+#endif
 
 void SANE::SwitchStereoPart(sane::analysis::StereoPart part)
 {
@@ -393,9 +393,7 @@ void SANE::SwitchStereoPart(sane::analysis::StereoPart part)
   mLastCorrelation = 0.f;
 
   // A snapshot was analysed both ways: show the other analysis of the same audio, at the same place.
-  mCapture = mCapturePair.get(part);
-  if (mCapture)
-    mSelectedOnset = mCapture->onsetIndexAt(mCursor);
+  mPlayer.setPart(mCapturePair.get(part));
 
 #if IPLUG_EDITOR
   if (IGraphics* pGraphics = GetUI())
@@ -497,13 +495,7 @@ void SANE::PollPendingCapture()
   }
   // The new snapshot replaces the old one. Show it, unless the user switched to Live meanwhile.
   mCapturePair = std::move(pair);
-  mCapture = mCapturePair.get(mAnalysedPart);
-  if (mShowWhenReady)
-    mShowSnapshot = true;
-  // Start one second before the end, roughly where whatever prompted the capture happened.
-  mCursor = std::max(0LL, static_cast<long long>(mCapture->numSamples()) - static_cast<long long>(mCapture->sampleRate()));
-  mPlaying = false;
-  mSelectedOnset = mCapture->onsetIndexAt(mCursor);
+  mPlayer.load(mCapturePair.get(mAnalysedPart), mShowWhenReady);
   UpdateCaptureViews();
 }
 
@@ -517,14 +509,8 @@ void SANE::CaptureFailed()
 
 void SANE::SetSnapshotMode(bool on)
 {
-  if (on && !mCapture)
-    return; // nothing to show yet
-  mShowSnapshot = on;
-  if (!on)
-  {
-    mPlaying = false;       // the cursor, zoom and selected hit are kept for when the user comes back
+  if (mPlayer.setSnapshotMode(on) && !on)
     mShowWhenReady = false; // a capture still analysing is kept, but doesn't pull the view away from Live
-  }
   UpdateCaptureViews();
 }
 
@@ -533,58 +519,38 @@ void SANE::DiscardSnapshot()
   if (mPendingCapture.valid())
     mDiscardPendingCapture = true; // can't cancel the worker, but drop its result
   mCapturePair = {};
-  mCapture.reset();
-  mShowSnapshot = false;
-  mPlaying = false;
-  mSelectedOnset = -1;
+  mPlayer.discard();
   UpdateCaptureViews();
 }
 
 void SANE::TogglePlay()
 {
-  if (!ShowingSnapshot())
-    return;
-  if (!mPlaying && mCursor >= static_cast<long long>(mCapture->numSamples()) - 1)
-    mCursor = 0; // at the end: play from the start
-  mPlaying = !mPlaying;
-  mLastIdle = std::chrono::steady_clock::now();
+  if (mPlayer.togglePlay())
+    mLastIdle = std::chrono::steady_clock::now(); // playback starts from now, not from the last tick
   UpdateCaptureViews();
 }
 
 void SANE::CycleSpeed()
 {
-  mPlaySpeed = mPlaySpeed >= 1.0 ? 0.5 : mPlaySpeed >= 0.5 ? 0.25 : 1.0;
+  mPlayer.cycleSpeed();
   UpdateCaptureViews();
 }
 
 void SANE::StepHit(int direction)
 {
-  if (!ShowingSnapshot())
-    return;
-  const int index = direction < 0 ? mCapture->prevOnset(mCursor) : mCapture->nextOnset(mCursor);
-  if (index < 0)
-    return;
-  mPlaying = false;
-  mSelectedOnset = index;
-  mCursor = mCapture->onsetSample(static_cast<std::size_t>(index));
+  mPlayer.stepHit(direction);
   UpdateCaptureViews();
 }
 
 void SANE::SeekCapture(long long sample)
 {
-  if (!ShowingSnapshot())
-    return;
-  mCursor = std::clamp(sample, 0LL, static_cast<long long>(mCapture->numSamples()) - 1);
-  // Select the nearest hit if it's within a quarter of the transient view's window.
-  const int nearest = mCapture->onsetIndexAt(mCursor);
-  const double window = sane::ui::kCaptureZoomSeconds[mCaptureZoom] * mCapture->sampleRate();
-  mSelectedOnset = nearest >= 0 && std::llabs(mCapture->onsetSample(static_cast<std::size_t>(nearest)) - mCursor) < window / 4.0 ? nearest : -1;
+  mPlayer.seek(sample);
   UpdateCaptureViews();
 }
 
 void SANE::ZoomCapture(int direction)
 {
-  mCaptureZoom = std::clamp(mCaptureZoom + direction, 0, sane::ui::kNumCaptureZoomSteps - 1);
+  mPlayer.zoom(direction);
   UpdateCaptureViews();
 }
 
@@ -596,11 +562,11 @@ void SANE::UpdateCaptureViews()
     return;
 
   sane::ui::CaptureViewState state;
-  state.capture = mCapture;
-  state.cursor = mCursor;
-  state.zoom = mCaptureZoom;
-  state.selectedOnset = mSelectedOnset;
-  const sane::ui::CaptureViewState* view = ShowingSnapshot() ? &state : nullptr;
+  state.capture = mPlayer.capture();
+  state.cursor = mPlayer.cursor();
+  state.zoom = mPlayer.zoomStep();
+  state.selectedOnset = mPlayer.selectedOnset();
+  const sane::ui::CaptureViewState* view = mPlayer.showing() ? &state : nullptr;
 
   forEachCaptureView(*pGraphics, [view](sane::ui::ICaptureView& v) { v.SetCaptureView(view); });
 
@@ -610,7 +576,7 @@ void SANE::UpdateCaptureViews()
     const auto now = std::chrono::steady_clock::now();
     const bool recentDrop = mRecentSkippedSeconds > 0.0 && std::chrono::duration<double>(now - mLastDrop).count() <= kDropNoticeSeconds;
     const bool recentFailure = mCaptureFailed && std::chrono::duration<double>(now - mCaptureFailedAt).count() <= kDropNoticeSeconds;
-    bar->SetBarState(mCapture ? &state : nullptr, mShowSnapshot, mPlaying, mPlaySpeed,
+    bar->SetBarState(mPlayer.capture() ? &state : nullptr, mPlayer.snapshotMode(), mPlayer.playing(), mPlayer.speed(),
                      fs > 0.0 ? static_cast<double>(mCaptureRing.size()) / fs : 0.0, mPendingCapture.valid(),
                      recentDrop ? mRecentSkippedSeconds : 0.0, recentFailure);
   }

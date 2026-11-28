@@ -42,6 +42,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # ---------------------------------------------------------------------------
 add_library(sane_dsp STATIC
     source/dsp/analysis/Capture.cpp
+    source/dsp/analysis/CapturePlayer.cpp
     source/dsp/analysis/Fft.cpp
     source/dsp/analysis/NullResidual.cpp
     source/dsp/analysis/NullSummary.cpp

@@ -4,6 +4,7 @@
 // cursor; each view implements ICaptureView and draws the capture at the cursor while one is set.
 
 #include "dsp/analysis/Capture.h"
+#include "dsp/analysis/CapturePlayer.h"
 
 #include <cstddef>
 #include <cstdio>
@@ -11,19 +12,14 @@
 
 namespace sane::ui
 {
-/** Transient-view zoom steps (seconds shown across the view) in capture mode. */
-inline constexpr double kCaptureZoomSeconds[] = {0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0};
-inline constexpr int kNumCaptureZoomSteps = static_cast<int>(sizeof(kCaptureZoomSeconds) / sizeof(kCaptureZoomSeconds[0]));
-inline constexpr int kDefaultCaptureZoom = 5; // 2 s, the same span as the live transient view
-
 struct CaptureViewState
 {
   std::shared_ptr<const analysis::CaptureAnalysis> capture;
   long long cursor = 0;            ///< sample index into the capture
-  int zoom = kDefaultCaptureZoom;  ///< index into kCaptureZoomSeconds
+  int zoom = analysis::kDefaultCaptureZoom; ///< index into analysis::kCaptureZoomSeconds
   int selectedOnset = -1;          ///< index into capture->onsets(), or -1
 
-  double ZoomSeconds() const { return kCaptureZoomSeconds[zoom]; }
+  double ZoomSeconds() const { return analysis::kCaptureZoomSeconds[zoom]; }
 };
 
 /** What a view keeps of SetCaptureView's `state`: a copy while a capture is shown, and an empty state

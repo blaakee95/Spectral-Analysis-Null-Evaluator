@@ -1,4 +1,5 @@
 #include "dsp/analysis/Capture.h"
+#include "CaptureFixtures.h"
 #include "TestSignals.h"
 
 #include <catch2/catch_approx.hpp>
@@ -18,32 +19,9 @@ using analysis::kCapturePacketSize;
 
 namespace
 {
-constexpr double kSampleRate = 44100.0;
-
-/** Pushes whole packets of `stems`/`ref` into `ring`; packet p gets song position songStart + p * packet size. */
-void feed (CaptureRing& ring, const std::vector<float>& stems, const std::vector<float>& ref, double songStart = 0.0, bool transport = true)
-{
-    for (std::size_t p = 0; (p + 1) * kCapturePacketSize <= stems.size(); ++p)
-    {
-        CapturePacketInfo info;
-        info.songSamplePos = transport ? songStart + static_cast<double> (p * kCapturePacketSize) : -1.0;
-        ring.push (stems.data() + p * kCapturePacketSize, ref.data() + p * kCapturePacketSize, info);
-    }
-}
-
-/** Decaying noise bursts at the given times over a quiet floor. */
-std::vector<float> bursts (std::size_t length, const std::vector<double>& times)
-{
-    auto out = test::noise (length, 0.0003f, 7);
-    const auto burst = test::noise (length, 1.0f, 8);
-    for (double t : times)
-    {
-        const auto start = static_cast<std::size_t> (t * kSampleRate);
-        for (std::size_t i = start; i < length && i < start + 8820; ++i)
-            out[i] += 0.5f * burst[i] * static_cast<float> (std::exp (-static_cast<double> (i - start) / 1323.0));
-    }
-    return out;
-}
+constexpr double kSampleRate = test::kCaptureRate;
+using test::bursts;
+using test::feed;
 
 std::vector<float> ramp (std::size_t n)
 {

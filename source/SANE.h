@@ -5,10 +5,10 @@
 #if IPLUG_DSP
 #include "IPlugQueue.h"
 #include "dsp/analysis/Capture.h"
+#include "dsp/analysis/CapturePlayer.h"
 #include "dsp/analysis/NullSummary.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
-#include "ui/CaptureView.h" // plain C++: the capture zoom steps
 #ifdef SANE_TEST_HOOKS
 #include "testhooks/TapDump.h"
 #endif
@@ -98,6 +98,8 @@ private:
   // Capture: freeze the last CaptureRing::kSeconds into a snapshot and step through it.
   // Two modes, switched only by the user: Live shows live analysis, Snapshot shows the latest
   // snapshot. The host's transport never changes either. Main thread only.
+  // The transport itself (cursor, play/pause, speed, zoom, selected hit) is mPlayer; these apply the
+  // user's actions to it and redraw.
   void CaptureNow();            // takes a new snapshot (analysed on a worker thread), then shows it
   void SetSnapshotMode(bool on); // Live <-> Snapshot; the snapshot is kept either way
   void DiscardSnapshot();        // only on a sample-rate change, when its positions no longer match
@@ -108,6 +110,12 @@ private:
   void ZoomCapture(int direction);   // +1 wider, -1 narrower
   /** Sends the capture state (or live) to every view and the capture bar. */
   void UpdateCaptureViews();
+
+  // OnIdle's steps, in order (see .dev/docs/architecture.md, "Live data flow").
+  void ApplyPendingReset();    // re-prepare after OnReset: the analyzers, and on a new sample rate the ring and summary
+  void FollowStereoParam();    // switch the live analysis to kParamStereo's part
+  void AnalyseQueuedPackets(); // editor open: record and analyse every queued packet, and send the results to the views
+  void AdvancePlayback();      // editor open: move a playing snapshot on, or refresh the live readouts
 #endif
 
 #if IPLUG_DSP
@@ -150,6 +158,7 @@ private:
   sane::analysis::TransientAnalyzer mTransients;
   int mAnalyzerGeneration = -1;
   sane::analysis::StereoPart mAnalysedPart = sane::analysis::StereoPart::Mid; // what the live analysis is fed (kParamStereo)
+  bool AnalysingSide() const { return mAnalysedPart == sane::analysis::StereoPart::Side; }
   /** Switches the live analysis, the summary and the snapshot shown to `part`. */
   void SwitchStereoPart(sane::analysis::StereoPart part);
 
@@ -165,6 +174,8 @@ private:
   static constexpr double kDropNoticeSeconds = 10.0; // how long the notice stays after the last drop
   /** Sends the live summary to the readout. */
   void SendSummary();
+  /** Records one packet: into the capture ring and the summary (always), and the tap dump (test hooks). */
+  void RecordPacket(const AnalysisPacket& pk);
 
   // Capture (main thread only). The ring always records, even with the editor closed.
   sane::analysis::CaptureRing mCaptureRing;
@@ -178,15 +189,9 @@ private:
       return part == sane::analysis::StereoPart::Side ? side : mid;
     }
   };
-  CapturePair mCapturePair;                                         // the latest snapshot, kept in either mode
-  std::shared_ptr<const sane::analysis::CaptureAnalysis> mCapture; // the part of it shown (mAnalysedPart)
-  long long mCursor = 0;
-  bool mPlaying = false;
-  double mPlaySpeed = 1.0;
-  int mCaptureZoom = sane::ui::kDefaultCaptureZoom; // index into sane::ui::kCaptureZoomSeconds
-  int mSelectedOnset = -1;
+  CapturePair mCapturePair;              // the latest snapshot, kept in either mode
+  sane::analysis::CapturePlayer mPlayer; // the transport, showing mCapturePair's mAnalysedPart
   int mLiveBarTicks = 0; // throttles the capture bar's buffered-seconds refresh while live
-  bool mShowSnapshot = false; // the mode: false = Live, true = Snapshot (only with a snapshot)
   // Analysis in progress. A std::async future waits for its thread when destroyed, so closing the
   // plugin mid-analysis waits for it to finish (a few hundred ms in Release).
   std::future<CapturePair> mPendingCapture;
@@ -197,7 +202,6 @@ private:
   void CaptureFailed();
   bool mCaptureFailed = false; // shown on the capture bar for kDropNoticeSeconds after mCaptureFailedAt
   std::chrono::steady_clock::time_point mCaptureFailedAt{};
-  bool ShowingSnapshot() const { return mShowSnapshot && mCapture != nullptr; }
   std::chrono::steady_clock::time_point mLastIdle = std::chrono::steady_clock::now();
 #endif
 };

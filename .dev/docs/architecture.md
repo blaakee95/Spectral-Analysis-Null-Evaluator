@@ -46,9 +46,8 @@ Rules:
   The rest are IGraphics controls.
 - **The plugin class (`SANE.*`) is the only code that talks to the host.** It does so only through
   iPlug2 and the standard bus layout, never host-specific APIs (see "Host independence" below).
-  One exception to the layering: the plugin's DSP side uses the capture zoom steps from
-  `ui/CaptureView.h`, which is plain C++. They belong with the capture transport, which still lives in
-  the plugin class (see "Known gaps").
+  It holds the plumbing (queue, threads, clock, messages) and leaves decisions to `dsp/`: what the
+  capture transport does with a click, for example, is `CapturePlayer`'s, so it is unit-tested.
 - **`source/testhooks/`** is compiled only into plugin builds with `SANE_TEST_HOOKS` (the default for
   development). It holds the analysis tap dump, which `sane_analyze tap` reads back.
 - **No audio in the repo.** Test signals are generated in `tests/TestSignals.h`. Test songs live in
@@ -63,6 +62,7 @@ Rules:
 | `source/dsp/analysis/NullSummary` | Broadband null, level, left over and fit over a rolling 10 s window (`NullSummaryWindow`) |
 | `source/dsp/analysis/NullResidual` | Broadband null of two signals, for the offline tools |
 | `source/dsp/analysis/Capture` | `CaptureRing` (always recording), `CaptureSnapshot`, `CaptureAnalysis` (a snapshot analysed one way) |
+| `source/dsp/analysis/CapturePlayer` | The snapshot transport: mode, cursor, play/pause and speed, zoom, selected hit. No clock: the plugin passes elapsed time |
 | `source/dsp/analysis/Fft`, `DspMath.h` | The FFT and the shared numeric helpers |
 | `source/dsp/safety/OutputGuard.h` | NaN/Inf → silence, hard clip at 0 dBFS |
 | `source/ui/` | One header per view, plus `DrawHelpers.h`, `Messages.h`, `CaptureView.h`, `ColorMaps.h`, `SpectrumGeometry.h`, `GLSupport.h` |
@@ -87,7 +87,7 @@ Rules:
 | Thread | Runs | Must not |
 |---|---|---|
 | **Audio** (the host's) | `ProcessBlock`: tap the inputs into 256-sample `AnalysisPacket`s, push them onto the queue, copy input to output, guard it | allocate, lock, wait, or do anything heavier than copying samples |
-| **Main / UI** (the host's message thread) | `OnIdle`: re-prepare after a reset, record packets, run the live analysis, send messages to the controls, advance capture playback. Also every editor callback (`OnParamChangeUI`, the controls' mouse handlers, `Draw`) | block for long: the queue fills up and packets are dropped |
+| **Main / UI** (the host's message thread) | `OnIdle`, in steps: `ApplyPendingReset`, `FollowStereoParam`, `PollPendingCapture`, then with the editor open `AnalyseQueuedPackets` (record, analyse, send to the controls) and `AdvancePlayback`, or with it closed only `RecordPacket` for each packet. Also every editor callback (`OnParamChangeUI`, the controls' mouse handlers, `Draw`) | block for long: the queue fills up and packets are dropped |
 | **Capture workers** (two, from `std::async`) | `CaptureAnalysis` of one snapshot: mid on one thread, side on the other | touch plugin state: they get a copy of the audio and return immutable results |
 
 What the threads share, and how:
@@ -140,11 +140,13 @@ CaptureRing (30 s, always recording)
 CaptureSnapshot ──► worker: CaptureAnalysis(mid) ┐
    (shared_ptr,     worker: CaptureAnalysis(side)┴─► CapturePair ──► future ──► PollPendingCapture (OnIdle)
     immutable)                                                                          │
-                                                          mCapturePair (latest), mCapture = the part shown
+                                                  mCapturePair (latest) ──► CapturePlayer (the part shown)
                                                                                         │
                        CaptureViewState {capture, cursor, zoom, selectedOnset} ──► every ICaptureView + capture bar
 ```
 
+- **The transport** is `CapturePlayer` (`tests/test_CapturePlayer.cpp`). The plugin's handlers (the
+  capture bar's buttons, clicks in the transient view) pass the user's action to it and redraw.
 - **Modes:** Live or Snapshot. Only the user switches between them; the host's transport never does.
   Switching to Live keeps the snapshot, cursor and zoom for when the user comes back. A new capture
   replaces the old one, and shows it unless the user went Live while it was being analysed.
@@ -159,8 +161,9 @@ CaptureSnapshot ──► worker: CaptureAnalysis(mid) ┐
   the old and new memory are never needed at once. A worker
   can't be cancelled, so a result that arrives after a discard is dropped (`mDiscardPendingCapture`).
   Hosts also reset plugins when the transport starts or stops; those resets keep the capture.
-- **Playback** advances the cursor by wall-clock time in `OnIdle`, at 1×, 0.5× or 0.25×, and follows
-  the most recent hit.
+- **Playback:** `AdvancePlayback` passes the wall-clock time since the last tick to
+  `CapturePlayer::advance`, which moves the cursor at 1×, 0.5× or 0.25× (never more than 0.25 s per
+  tick) and follows the most recent hit.
 - **Memory:** captures live in memory only. They are never saved with the project, and agents can't
   inspect a user's capture. The render check and `sane_analyze` are the offline equivalent.
 
@@ -212,11 +215,5 @@ See [verification-plan.md](verification-plan.md).
 ## Known gaps
 
 Findings from the code review that change the structure described here:
-- The capture transport logic (seeking, which hit is selected, following hits during playback, the
-  speed cycle) lives in `SANE.cpp`, where no test reaches it. Moving it into a plain C++ class in
-  `dsp/analysis/` would make it testable and would remove the plugin's dependency on
-  `ui/CaptureView.h`.
-- `SANE::OnIdle` does several jobs in one function (reset, recording, live analysis, messages,
-  playback) and would read better split along the lines of the flow diagram above.
 - A capture failure that happens while a snapshot is shown isn't visible until the user returns to
   Live, because the capture bar shows notices only in Live mode.
