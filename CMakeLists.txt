@@ -83,6 +83,7 @@ if(SANE_BUILD_PLUGIN)
             source/ui/DrawHelpers.h
             source/ui/ColorMaps.h
             source/ui/GLSupport.h
+            source/ui/Messages.h
             source/ui/PhaseControl.h
             source/ui/SpectrumControls.h
             source/ui/SpectrumGeometry.h

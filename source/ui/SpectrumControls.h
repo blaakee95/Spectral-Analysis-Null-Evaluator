@@ -19,6 +19,7 @@
 #include "ui/CaptureView.h"
 #include "ui/ColorMaps.h"
 #include "ui/DrawHelpers.h"
+#include "ui/Messages.h"
 #include "ui/SpectrumGeometry.h"
 
 #ifdef IGRAPHICS_NANOVG
@@ -28,14 +29,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <vector>
 
 namespace sane::ui
 {
-/** Message tag for a sane::analysis::DisplayFrame sent to these controls. */
-inline constexpr int kMsgTagDisplayFrame = 1;
-
 /** What the Spectrum view and its history show: kParamDeltaMode, in the same order. */
 enum class DeltaView { Level, Residual, Fit };
 inline constexpr int kNumDeltaViews = 3;
@@ -47,10 +44,7 @@ using analysis::kSpectrumPoints;
 
 inline bool readFrame(int msgTag, int dataSize, const void* pData, DisplayFrame& out)
 {
-  if (msgTag != kMsgTagDisplayFrame || dataSize != static_cast<int>(sizeof(DisplayFrame)) || pData == nullptr)
-    return false;
-  std::memcpy(&out, pData, sizeof(DisplayFrame));
-  return true;
+  return readMessage(kMsgTagDisplayFrame, msgTag, dataSize, pData, out);
 }
 
 /** kParamDeltaMode from a linked control's normalised value (an enum parameter steps by 1 / (n - 1)). */

@@ -8,7 +8,7 @@
 // snapshot, and switching back shows it as it was left. Capture replaces the snapshot.
 // The scrubber shows the snapshot's reference level with hit ticks coloured by attack difference, and
 // an orange mark wherever the audio skips (packets dropped before analysis); click or drag it to move
-// the cursor. While live, a drop in the last few seconds replaces the hint with an orange notice. Icons are drawn as shapes, so no special glyphs are needed.
+// the cursor. While live, a drop or a failed capture in the last few seconds replaces the hint with an orange notice. Icons are drawn as shapes, so no special glyphs are needed.
 
 #include "ui/CaptureView.h"
 #include "ui/DrawHelpers.h"
@@ -40,9 +40,10 @@ public:
 
   /** Called by SANE whenever the capture state changes. `snapshot` is nullptr when none has been taken. */
   void SetBarState(const CaptureViewState* snapshot, bool showSnapshot, bool playing, double speed, double bufferedSeconds, bool analyzing,
-                   double recentSkippedSeconds)
+                   double recentSkippedSeconds, bool captureFailed)
   {
     mRecentSkipped = recentSkippedSeconds;
+    mCaptureFailed = captureFailed;
     std::shared_ptr<const analysis::CaptureAnalysis> capture = snapshot ? snapshot->capture : nullptr;
     if (capture != mCapture)
       mOverviewWidth = -1; // rebuild the overview
@@ -125,6 +126,15 @@ public:
     {
       mPlayButton = mSpeedButton = mPrevButton = mNextButton = mScrubber = IRECT();
       char buf[220];
+      if (mCaptureFailed)
+      {
+        IText warn = text;
+        warn.mFGColor = toIColor(palette::historyResidual);
+        g.DrawText(warn, mCapture ? "Capture failed: not enough memory. The earlier snapshot is kept; try again."
+                                  : "Capture failed: not enough memory. Try again, or close other programs.",
+                   IRECT(x + 6.f, row.T, row.R, row.B));
+        return;
+      }
       if (mRecentSkipped > 0.0)
       {
         // The main thread fell behind and audio never reached the analysis: say so, because the
@@ -257,6 +267,7 @@ private:
   double mSpeed = 1.0;
   double mBuffered = 0.0;
   double mRecentSkipped = 0.0; // seconds skipped in a recent drop, or 0
+  bool mCaptureFailed = false;  // the last capture couldn't be taken or analysed (recently)
   bool mAnalyzing = false;
   bool mDragging = false;
 

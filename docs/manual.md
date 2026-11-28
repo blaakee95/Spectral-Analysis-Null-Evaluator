@@ -191,6 +191,7 @@ In a snapshot, every view shows the moment under the cursor, and the time readou
 | **The reference has no side signal** (Side) | The mix is mono but the stems aren't, or the reference reaches SANE in mono. Check the reference track and its send are stereo |
 | **`--`** in the summary line | Nothing to compare yet. Play some audio |
 | **Skipped … of audio just now** (orange, in the capture bar) | SANE missed a moment of audio because the computer was busy. The views and any capture have a gap there. If it keeps happening, close other programs or raise your DAW's buffer size |
+| **Capture failed: not enough memory** (orange, in the capture bar) | The computer didn't have enough free memory to freeze the last 30 seconds. Any earlier snapshot is kept. Close other programs and press Capture again |
 | **The window doesn't open** | Your graphics driver doesn't support what SANE's window needs. Audio still passes through. Update the graphics driver |
 
 ## Troubleshooting

@@ -11,15 +11,13 @@
 #include "dsp/analysis/NullSummary.h"
 #include "ui/CaptureView.h"
 #include "ui/DrawHelpers.h"
+#include "ui/Messages.h"
 
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 
 namespace sane::ui
 {
-inline constexpr int kMsgTagSummary = 3;
-
 /** A level difference at least this large (dB, either way) is highlighted. */
 inline constexpr double kSummaryOffsetWarnDb = 0.5;
 
@@ -48,10 +46,8 @@ public:
 
   void OnMsgFromDelegate(int msgTag, int dataSize, const void* pData) override
   {
-    if (mCaptureMode || msgTag != kMsgTagSummary || dataSize != static_cast<int>(sizeof(SummaryMsg)) || pData == nullptr)
-      return;
-    std::memcpy(&mMsg, pData, sizeof(SummaryMsg));
-    SetDirty(false);
+    if (!mCaptureMode && readMessage(kMsgTagSummary, msgTag, dataSize, pData, mMsg))
+      SetDirty(false);
   }
 
   void SetCaptureView(const CaptureViewState* state) override

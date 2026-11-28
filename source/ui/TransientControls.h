@@ -12,20 +12,17 @@
 #include "dsp/analysis/TransientAnalyzer.h"
 #include "ui/CaptureView.h"
 #include "ui/DrawHelpers.h"
+#include "ui/Messages.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <functional>
 #include <vector>
 
 namespace sane::ui
 {
-/** Message tag for a TransientChunk. */
-inline constexpr int kMsgTagTransientChunk = 2;
-
 /** Envelope blocks and onsets gathered during one OnIdle tick. Plain data, sent by value. */
 struct TransientChunk
 {
@@ -47,10 +44,7 @@ namespace detail
 {
 inline bool readChunk(int msgTag, int dataSize, const void* pData, TransientChunk& out)
 {
-  if (msgTag != kMsgTagTransientChunk || dataSize != static_cast<int>(sizeof(TransientChunk)) || pData == nullptr)
-    return false;
-  std::memcpy(&out, pData, sizeof(TransientChunk));
-  return true;
+  return readMessage(kMsgTagTransientChunk, msgTag, dataSize, pData, out);
 }
 
 /** Recent onsets, newest last. */

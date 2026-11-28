@@ -294,8 +294,8 @@ void SANE::OnIdle()
     chunk.blockSeconds = static_cast<float>(mTransients.blockSeconds());
     chunk.refPresent = refPresent;
     chunk.side = side;
-    SendControlMsgFromDelegate(kCtrlTagTransient, sane::ui::kMsgTagTransientChunk, sizeof(chunk), &chunk);
-    SendControlMsgFromDelegate(kCtrlTagTransientHistory, sane::ui::kMsgTagTransientChunk, sizeof(chunk), &chunk);
+    sane::ui::sendMessage(*this, kCtrlTagTransient, sane::ui::kMsgTagTransientChunk, chunk);
+    sane::ui::sendMessage(*this, kCtrlTagTransientHistory, sane::ui::kMsgTagTransientChunk, chunk);
     chunk.numBlocks = 0;
     chunk.numOnsets = 0;
   };
@@ -312,7 +312,7 @@ void SANE::OnIdle()
       latest.side = side;
       haveFrame = true;
       // The history strip draws one column per frame, so it gets every one.
-      SendControlMsgFromDelegate(kCtrlTagHistory, sane::ui::kMsgTagDisplayFrame, sizeof(latest), &latest);
+      sane::ui::sendMessage(*this, kCtrlTagHistory, sane::ui::kMsgTagDisplayFrame, latest);
     });
 
     mTransients.push(
@@ -339,8 +339,8 @@ void SANE::OnIdle()
   {
     mLastLagSamples = latest.lagSamples;
     mLastCorrelation = latest.correlation;
-    SendControlMsgFromDelegate(kCtrlTagOverlay, sane::ui::kMsgTagDisplayFrame, sizeof(latest), &latest);
-    SendControlMsgFromDelegate(kCtrlTagPhase, sane::ui::kMsgTagDisplayFrame, sizeof(latest), &latest);
+    sane::ui::sendMessage(*this, kCtrlTagOverlay, sane::ui::kMsgTagDisplayFrame, latest);
+    sane::ui::sendMessage(*this, kCtrlTagPhase, sane::ui::kMsgTagDisplayFrame, latest);
   }
 
   // Capture playback: advance the cursor by the time since the last tick.
@@ -408,7 +408,7 @@ void SANE::SendSummary()
   msg.correlation = mLastCorrelation;
   msg.sampleRate = static_cast<float>(mSummary.sampleRate());
   msg.refPresent = mLastRefPresent;
-  SendControlMsgFromDelegate(kCtrlTagSummary, sane::ui::kMsgTagSummary, sizeof(msg), &msg);
+  sane::ui::sendMessage(*this, kCtrlTagSummary, sane::ui::kMsgTagSummary, msg);
 #endif
 }
 
@@ -419,21 +419,31 @@ void SANE::CaptureNow()
 {
   if (mPendingCapture.valid() || mCaptureRing.size() == 0)
     return; // already analysing, or nothing recorded yet
-  mShowWhenReady = true;
+  mCaptureFailed = false;
 
   // Copying the ring is quick; the analysis (a few hundred ms in Release, seconds in Debug) runs on
   // a worker thread so the editor stays responsive. PollPendingCapture picks up the result. Both the
   // mid and the side are analysed, so the Mid/Side switch flips a snapshot instantly.
-  mPendingCapture = std::async(std::launch::async, [snapshot = mCaptureRing.snapshot()]() mutable {
-    using sane::analysis::CaptureAnalysis;
-    using sane::analysis::StereoPart;
-    const auto shared = std::make_shared<const sane::analysis::CaptureSnapshot>(std::move(snapshot));
-    auto side = std::async(std::launch::async, [shared] { return std::make_shared<const CaptureAnalysis>(shared, StereoPart::Side); });
-    CapturePair pair;
-    pair.mid = std::make_shared<const CaptureAnalysis>(shared, StereoPart::Mid);
-    pair.side = side.get();
-    return pair;
-  });
+  // The copy (tens of MB) and starting the threads can throw; an exception must never reach the host.
+  try
+  {
+    mPendingCapture = std::async(std::launch::async, [snapshot = mCaptureRing.snapshot()]() mutable {
+      using sane::analysis::CaptureAnalysis;
+      using sane::analysis::StereoPart;
+      const auto shared = std::make_shared<const sane::analysis::CaptureSnapshot>(std::move(snapshot));
+      auto side = std::async(std::launch::async, [shared] { return std::make_shared<const CaptureAnalysis>(shared, StereoPart::Side); });
+      CapturePair pair;
+      pair.mid = std::make_shared<const CaptureAnalysis>(shared, StereoPart::Mid);
+      pair.side = side.get();
+      return pair;
+    });
+    mShowWhenReady = true;
+  }
+  catch (...)
+  {
+    CaptureFailed();
+    return;
+  }
   UpdateCaptureViews();
 }
 
@@ -441,9 +451,20 @@ void SANE::PollPendingCapture()
 {
   if (!mPendingCapture.valid() || mPendingCapture.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
     return;
-  auto pair = mPendingCapture.get(); // leaves the future invalid
   const bool discard = mDiscardPendingCapture;
   mDiscardPendingCapture = false;
+  CapturePair pair;
+  try
+  {
+    pair = mPendingCapture.get(); // leaves the future invalid, even when it throws
+  }
+  catch (...)
+  {
+    // The worker ran out of memory (or couldn't start its second thread). Keep any earlier snapshot.
+    if (!discard)
+      CaptureFailed();
+    return;
+  }
   if (discard || pair.mid->numSamples() == 0 || pair.mid->sampleRate() != mCaptureRing.sampleRate())
   {
     UpdateCaptureViews();
@@ -458,6 +479,14 @@ void SANE::PollPendingCapture()
   mCursor = std::max(0LL, static_cast<long long>(mCapture->numSamples()) - static_cast<long long>(mCapture->sampleRate()));
   mPlaying = false;
   mSelectedOnset = mCapture->onsetIndexAt(mCursor);
+  UpdateCaptureViews();
+}
+
+void SANE::CaptureFailed()
+{
+  mShowWhenReady = false;
+  mCaptureFailed = true;
+  mCaptureFailedAt = std::chrono::steady_clock::now();
   UpdateCaptureViews();
 }
 
@@ -553,11 +582,12 @@ void SANE::UpdateCaptureViews()
   if (auto* bar = dynamic_cast<sane::ui::CaptureBarControl*>(pGraphics->GetControlWithTag(kCtrlTagCaptureBar)))
   {
     const double fs = mCaptureRing.sampleRate();
-    const bool recentDrop = mRecentSkippedSeconds > 0.0 &&
-                            std::chrono::duration<double>(std::chrono::steady_clock::now() - mLastDrop).count() <= kDropNoticeSeconds;
+    const auto now = std::chrono::steady_clock::now();
+    const bool recentDrop = mRecentSkippedSeconds > 0.0 && std::chrono::duration<double>(now - mLastDrop).count() <= kDropNoticeSeconds;
+    const bool recentFailure = mCaptureFailed && std::chrono::duration<double>(now - mCaptureFailedAt).count() <= kDropNoticeSeconds;
     bar->SetBarState(mCapture ? &state : nullptr, mShowSnapshot, mPlaying, mPlaySpeed,
                      fs > 0.0 ? static_cast<double>(mCaptureRing.size()) / fs : 0.0, mPendingCapture.valid(),
-                     recentDrop ? mRecentSkippedSeconds : 0.0);
+                     recentDrop ? mRecentSkippedSeconds : 0.0, recentFailure);
   }
 #endif
 }

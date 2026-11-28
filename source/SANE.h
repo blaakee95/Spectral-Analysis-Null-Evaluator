@@ -187,10 +187,16 @@ private:
   int mSelectedOnset = -1;
   int mLiveBarTicks = 0; // throttles the capture bar's buffered-seconds refresh while live
   bool mShowSnapshot = false; // the mode: false = Live, true = Snapshot (only with a snapshot)
-  std::future<CapturePair> mPendingCapture; // analysis in progress
+  // Analysis in progress. A std::async future waits for its thread when destroyed, so closing the
+  // plugin mid-analysis waits for it to finish (a few hundred ms in Release).
+  std::future<CapturePair> mPendingCapture;
   bool mShowWhenReady = false;         // switch to Snapshot when the analysis finishes (unless the user went Live)
   bool mDiscardPendingCapture = false; // the sample rate changed while it was running
   void PollPendingCapture();
+  /** A capture couldn't be taken or analysed (out of memory, or no thread): say so on the capture bar. */
+  void CaptureFailed();
+  bool mCaptureFailed = false; // shown on the capture bar for kDropNoticeSeconds after mCaptureFailedAt
+  std::chrono::steady_clock::time_point mCaptureFailedAt{};
   bool ShowingSnapshot() const { return mShowSnapshot && mCapture != nullptr; }
   std::chrono::steady_clock::time_point mLastIdle = std::chrono::steady_clock::now();
 #endif
