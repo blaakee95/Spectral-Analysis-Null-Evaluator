@@ -1,5 +1,6 @@
 #include "NullReport.h"
 
+#include "dsp/analysis/DspMath.h"
 #include "dsp/analysis/Fft.h"
 #include "dsp/analysis/NullSummary.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
@@ -25,6 +26,20 @@ std::vector<float> mid (const AudioFile& audio, std::size_t frames)
 }
 
 double toDb (double power) { return power > 0.0 ? 10.0 * std::log10 (power) : analysis::kSpectrumFloorDb; }
+
+/** The report's octave bands: centres from 31.25 Hz, doubling, below 20 kHz. */
+template <typename F>
+void forEachOctaveBand (F&& f)
+{
+    for (double centre = 31.25; centre < 20000.0; centre *= 2.0)
+        f (centre);
+}
+
+/** True when `hz` lies in the octave band around `centre` and below Nyquist. */
+bool inOctaveBand (double hz, double centre, double sampleRate)
+{
+    return hz >= centre / std::sqrt (2.0) && hz < centre * std::sqrt (2.0) && hz < sampleRate * 0.5;
+}
 
 /** Lag (in samples) maximising the correlation of `s` against `r`, from a handful of chunks spread across the file. */
 void estimateLag (const std::vector<float>& s, const std::vector<float>& r, int maxLag, int& lag, double& correlation)
@@ -78,9 +93,8 @@ std::vector<BandFit> fitBands (const std::vector<float>& s, const std::vector<fl
     const std::size_t size = analysis::SpectrumAnalyzer::fftSizeFor (sampleRate);
     const std::size_t hop = size / 2, bins = size / 2 + 1;
     analysis::Fft fft (size);
-    std::vector<float> window (size), bufS (size), bufR (size);
-    for (std::size_t i = 0; i < size; ++i)
-        window[i] = static_cast<float> (0.5 - 0.5 * std::cos (2.0 * 3.14159265358979323846 * static_cast<double> (i) / static_cast<double> (size)));
+    const std::vector<float> window = analysis::hannWindow (size);
+    std::vector<float> bufS (size), bufR (size);
     std::vector<analysis::Fft::Complex> specS (bins), specR (bins);
     std::vector<double> cross (bins, 0.0), powS (bins, 0.0), powR (bins, 0.0);
 
@@ -112,14 +126,13 @@ std::vector<BandFit> fitBands (const std::vector<float>& s, const std::vector<fl
         windowSum += w;
     const double calibration = frames > 0 ? (2.0 / windowSum) * (2.0 / windowSum) / static_cast<double> (frames) : 0.0;
     std::vector<BandFit> out;
-    for (double centre = 31.25; centre < 20000.0; centre *= 2.0)
-    {
+    forEachOctaveBand ([&] (double centre) {
         double c = 0.0, ps = 0.0, pr = 0.0;
         std::size_t count = 0;
         for (std::size_t k = 1; k < bins; ++k)
         {
             const double hz = static_cast<double> (k) * sampleRate / static_cast<double> (size);
-            if (hz >= centre / std::sqrt (2.0) && hz < centre * std::sqrt (2.0) && hz < sampleRate * 0.5)
+            if (inOctaveBand (hz, centre, sampleRate))
             {
                 c += cross[k];
                 ps += powS[k];
@@ -128,7 +141,7 @@ std::vector<BandFit> fitBands (const std::vector<float>& s, const std::vector<fl
             }
         }
         if (count == 0)
-            continue;
+            return;
         BandFit f;
         f.centreHz = centre;
         f.valid = ps > 0.0 && ps >= kMinRelativePower * pr && toDb (ps * calibration) >= kMinAbsoluteDb && c > 0.0;
@@ -146,7 +159,7 @@ std::vector<BandFit> fitBands (const std::vector<float>& s, const std::vector<fl
             f.uncertaintyDb = 20.0 * std::log10 (1.0 + relError);
         }
         out.push_back (f);
-    }
+    });
     return out;
 }
 
@@ -229,7 +242,7 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
             powRes[i] += std::pow (10.0, f.residualDb[i] / 10.0);
             if (f.coherence[i] > 0.0f) // 0 only where both signals are silent
             {
-                const double rad = f.phaseDeg[i] / 57.29577951308232;
+                const double rad = f.phaseDeg[i] / analysis::kRadToDeg;
                 phaseRe[i] += f.coherence[i] * std::cos (rad);
                 phaseIm[i] += f.coherence[i] * std::sin (rad);
                 cohSum[i] += f.coherence[i];
@@ -239,14 +252,12 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
         ++frames;
     });
 
-    for (double centre = 31.25; centre < 20000.0; centre *= 2.0)
-    {
+    forEachOctaveBand ([&] (double centre) {
         double bs = 0.0, br = 0.0, bres = 0.0, pre = 0.0, pim = 0.0, csum = 0.0, ccount = 0.0;
         std::size_t count = 0;
         for (std::size_t i = 0; i < analysis::kSpectrumPoints; ++i)
         {
-            const double hz = analysis::spectrumPointHz (i);
-            if (hz >= centre / std::sqrt (2.0) && hz < centre * std::sqrt (2.0) && hz < stems.sampleRate * 0.5)
+            if (inOctaveBand (analysis::spectrumPointHz (i), centre, stems.sampleRate))
             {
                 bs += powS[i];
                 br += powR[i];
@@ -259,7 +270,7 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
             }
         }
         if (count == 0 || frames == 0)
-            continue;
+            return;
         BandDelta b;
         b.centreHz = centre;
         b.referenceDb = toDb (br / static_cast<double> (count * frames));
@@ -269,10 +280,10 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
 
         BandPhase ph;
         ph.centreHz = centre;
-        ph.phaseDeg = (pre != 0.0 || pim != 0.0) ? std::atan2 (pim, pre) * 57.29577951308232 : 0.0;
+        ph.phaseDeg = (pre != 0.0 || pim != 0.0) ? std::atan2 (pim, pre) * analysis::kRadToDeg : 0.0;
         ph.coherence = ccount > 0.0 ? csum / ccount : 0.0;
         report.phaseBands.push_back (ph);
-    }
+    });
 
     // Transients: onsets in the reference and how the stems' attacks compare.
     {

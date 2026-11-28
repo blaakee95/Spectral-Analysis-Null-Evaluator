@@ -25,13 +25,10 @@ void TransientAnalyzer::prepare (double sampleRate)
     stemsHistory.assign (fluxLen, 0.0f);
     fluxIn.assign (fluxLen, 0.0f);
     fluxInStems.assign (fluxLen, 0.0f);
-    fluxWindow.resize (fluxLen);
+    fluxWindow = hannWindow (fluxLen);
     double windowSum = 0.0;
-    for (std::size_t i = 0; i < fluxLen; ++i)
-    {
-        fluxWindow[i] = static_cast<float> (0.5 - 0.5 * std::cos (2.0 * 3.14159265358979323846 * static_cast<double> (i) / static_cast<double> (fluxLen)));
-        windowSum += fluxWindow[i];
-    }
+    for (float w : fluxWindow)
+        windowSum += w;
     magScale = static_cast<float> (2.0 / windowSum);
     fluxSpec.assign (fluxBins, {});
     fluxSpecStems.assign (fluxBins, {});

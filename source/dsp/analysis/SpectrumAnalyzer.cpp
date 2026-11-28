@@ -1,5 +1,7 @@
 #include "dsp/analysis/SpectrumAnalyzer.h"
 
+#include "dsp/analysis/DspMath.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -34,14 +36,10 @@ void SpectrumAnalyzer::prepare (double sampleRate)
     frame.sampleRate = static_cast<float> (fs);
 
     // Periodic Hann window. A sine of amplitude A peaks at A * sum(w) / 2 in its bin.
-    constexpr double kTwoPi = 6.28318530717958647692;
-    window.resize (fftLen);
+    window = hannWindow (fftLen);
     double windowSum = 0.0;
-    for (std::size_t i = 0; i < fftLen; ++i)
-    {
-        window[i] = static_cast<float> (0.5 - 0.5 * std::cos (kTwoPi * static_cast<double> (i) / static_cast<double> (fftLen)));
-        windowSum += window[i];
-    }
+    for (float w : window)
+        windowSum += w;
     const double ampScale = 2.0 / windowSum;
     powerScale = static_cast<float> (ampScale * ampScale);
 
@@ -120,9 +118,7 @@ void SpectrumAnalyzer::reset() noexcept
 
 float SpectrumAnalyzer::powerToDb (float power) noexcept
 {
-    if (! (power > 0.0f))
-        return kSpectrumFloorDb;
-    return std::max (kSpectrumFloorDb, 10.0f * std::log10 (power));
+    return analysis::powerToDb (power, kSpectrumFloorDb);
 }
 
 float SpectrumAnalyzer::bandPowerDb (const std::vector<float>& power, const Band& band) const noexcept
@@ -130,7 +126,7 @@ float SpectrumAnalyzer::bandPowerDb (const std::vector<float>& power, const Band
     if (band.aboveNyquist)
         return kSpectrumFloorDb;
 
-    if (band.lastBin >= band.firstBin)
+    if (band.averaged())
     {
         double sum = 0.0;
         for (std::size_t k = band.firstBin; k <= band.lastBin; ++k)
@@ -138,8 +134,9 @@ float SpectrumAnalyzer::bandPowerDb (const std::vector<float>& power, const Band
         return powerToDb (static_cast<float> (sum / static_cast<double> (band.lastBin - band.firstBin + 1)));
     }
 
-    const auto k0 = std::min (static_cast<std::size_t> (band.fractionalBin), binCount - 2);
-    const auto frac = static_cast<float> (band.fractionalBin - static_cast<double> (k0));
+    double t = 0.0;
+    const std::size_t k0 = interpolationBin (band, t);
+    const auto frac = static_cast<float> (t);
     return powerToDb (power[k0] + frac * (power[k0 + 1] - power[k0]));
 }
 
@@ -211,7 +208,6 @@ void SpectrumAnalyzer::analysePhase() noexcept
     }
 
     // Per display point: sum over the band (or interpolate between the two nearest bins).
-    constexpr double kRadToDeg = 57.29577951308232;
     for (std::size_t i = 0; i < kSpectrumPoints; ++i)
     {
         const Band& b = bands[i];
@@ -226,7 +222,7 @@ void SpectrumAnalyzer::analysePhase() noexcept
 
         std::complex<double> c;
         double ss = 0.0, rr = 0.0;
-        if (b.lastBin >= b.firstBin)
+        if (b.averaged())
         {
             for (std::size_t k = b.firstBin; k <= b.lastBin; ++k)
             {
@@ -237,8 +233,8 @@ void SpectrumAnalyzer::analysePhase() noexcept
         }
         else
         {
-            const auto k0 = std::min (static_cast<std::size_t> (b.fractionalBin), binCount - 2);
-            const double frac = b.fractionalBin - static_cast<double> (k0);
+            double frac = 0.0;
+            const std::size_t k0 = interpolationBin (b, frac);
             c = crossAvg[k0] + frac * (crossAvg[k0 + 1] - crossAvg[k0]);
             ss = stemsPowAvg[k0] + frac * (stemsPowAvg[k0 + 1] - stemsPowAvg[k0]);
             rr = refPowAvg[k0] + frac * (refPowAvg[k0 + 1] - refPowAvg[k0]);

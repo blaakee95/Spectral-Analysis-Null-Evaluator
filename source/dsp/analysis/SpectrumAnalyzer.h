@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/analysis/DspMath.h"
 #include "dsp/analysis/Fft.h"
 
 #include <algorithm>
@@ -158,8 +159,8 @@ public:
     {
         for (std::size_t i = 0; i < n; ++i)
         {
-            stemsHistory[writePos] = std::isfinite (stems[i]) ? stems[i] : 0.0f;
-            refHistory[writePos] = std::isfinite (ref[i]) ? ref[i] : 0.0f;
+            stemsHistory[writePos] = sanitize (stems[i]);
+            refHistory[writePos] = sanitize (ref[i]);
             writePos = (writePos + 1) & (fftLen - 1);
 
             if (++samplesSinceHop == hopLen)
@@ -183,7 +184,18 @@ private:
         std::size_t firstBin = 0, lastBin = 0; // inclusive range to average, used when lastBin >= firstBin
         double fractionalBin = 0.0;           // otherwise: interpolate power at this fractional bin
         bool aboveNyquist = false;
+
+        bool averaged() const noexcept { return lastBin >= firstBin; }
     };
+
+    /** For a band that interpolates (! averaged()): the lower of the two bins, and in `frac` how far
+        towards the next one the band's centre lies. */
+    std::size_t interpolationBin (const Band& band, double& frac) const noexcept
+    {
+        const auto k0 = std::min (static_cast<std::size_t> (band.fractionalBin), binCount - 2);
+        frac = band.fractionalBin - static_cast<double> (k0);
+        return k0;
+    }
 
     void analyse() noexcept;
     void analysePhase() noexcept;

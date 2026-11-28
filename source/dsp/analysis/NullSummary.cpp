@@ -1,5 +1,6 @@
 #include "dsp/analysis/NullSummary.h"
 
+#include "dsp/analysis/DspMath.h"
 #include "dsp/analysis/NullResidual.h"
 
 #include <algorithm>
@@ -11,7 +12,7 @@ namespace
 {
 double ratioDb (double powerRatio) noexcept
 {
-    return powerRatio > 0.0 ? std::max (kNullFloorDb, 10.0 * std::log10 (powerRatio)) : kNullFloorDb;
+    return powerToDb (powerRatio, kNullFloorDb);
 }
 } // namespace
 
@@ -19,8 +20,8 @@ void NullSums::add (const float* stems, const float* ref, std::size_t n) noexcep
 {
     for (std::size_t i = 0; i < n; ++i)
     {
-        const double s = std::isfinite (stems[i]) ? stems[i] : 0.0;
-        const double r = std::isfinite (ref[i]) ? ref[i] : 0.0;
+        const double s = sanitize (stems[i]);
+        const double r = sanitize (ref[i]);
         stemsEnergy += s * s;
         refEnergy += r * r;
         cross += s * r;

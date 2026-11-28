@@ -1,4 +1,5 @@
 #include "dsp/analysis/Fft.h"
+#include "dsp/analysis/DspMath.h"
 
 #include <cassert>
 #include <cmath>
@@ -24,7 +25,6 @@ Fft::Fft (std::size_t size)
         bitReversed[i] = r;
     }
 
-    constexpr double kTwoPi = 6.28318530717958647692;
     for (std::size_t k = 0; k < n / 2; ++k)
     {
         const double phase = -kTwoPi * static_cast<double> (k) / static_cast<double> (n);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/analysis/DspMath.h"
 #include "dsp/analysis/Fft.h"
 
 #include <algorithm>
@@ -111,8 +112,8 @@ public:
     {
         for (std::size_t i = 0; i < n; ++i)
         {
-            const float s = std::isfinite (stems[i]) ? stems[i] : 0.0f;
-            const float r = std::isfinite (ref[i]) ? ref[i] : 0.0f;
+            const float s = sanitize (stems[i]);
+            const float r = sanitize (ref[i]);
             accStemsPeak = std::max (accStemsPeak, std::fabs (s));
             accRefPeak = std::max (accRefPeak, std::fabs (r));
             accStemsEnergy += static_cast<double> (s) * s;

@@ -42,6 +42,19 @@ inline std::string tapDumpPath()
 #endif
 }
 
+/** fopen, or nullptr when the file can't be opened. */
+inline std::FILE* openFile (const std::string& path, const char* mode)
+{
+    std::FILE* f = nullptr;
+#ifdef _MSC_VER
+    if (fopen_s (&f, path.c_str(), mode) != 0)
+        f = nullptr;
+#else
+    f = std::fopen (path.c_str(), mode);
+#endif
+    return f;
+}
+
 /** Writes the dump. Main thread only (file I/O). */
 class TapDumpWriter
 {
@@ -57,12 +70,7 @@ public:
         close();
         if (path.empty())
             return false;
-#ifdef _MSC_VER
-        if (fopen_s (&file, path.c_str(), "wb") != 0)
-            file = nullptr;
-#else
-        file = std::fopen (path.c_str(), "wb");
-#endif
+        file = openFile (path, "wb");
         if (file == nullptr)
             return false;
         size = packetSize;
@@ -136,13 +144,7 @@ struct TapDump
 inline bool readTapDump (const std::string& path, TapDump& out, std::string& error)
 {
     out = TapDump {};
-    std::FILE* f = nullptr;
-#ifdef _MSC_VER
-    if (fopen_s (&f, path.c_str(), "rb") != 0)
-        f = nullptr;
-#else
-    f = std::fopen (path.c_str(), "rb");
-#endif
+    std::FILE* f = openFile (path, "rb");
     if (f == nullptr)
     {
         error = "can't open " + path;
