@@ -12,7 +12,7 @@ An agent should not guess at user steps: say what's needed and wait.
 
 | What | Path |
 |---|---|
-| Repository | `C:\.DEV\repos\Spectral-Analysis-Null-Effector` |
+| Repository | `C:\.DEV\repos\Spectral-Analysis-Null-Evaluator` |
 | REAPER (portable install) | `C:\.DEV\REAPER` |
 | Test songs (git-ignored) | `<repo>\local\test-audio\` |
 | Backup zip | the "SANE test audio" folder on the user's cloud drive |
@@ -88,8 +88,8 @@ Choose **HTTPS** and answer **Yes** to authenticating Git, or the clone in step 
 ## 4. Clone — *Agent*
 ```bash
 mkdir -p /c/.DEV/repos && cd /c/.DEV/repos
-gh repo clone blaakee95/Spectral-Analysis-Null-Evaluator Spectral-Analysis-Null-Effector -- --recurse-submodules
-cd Spectral-Analysis-Null-Effector
+gh repo clone blaakee95/Spectral-Analysis-Null-Evaluator -- --recurse-submodules
+cd Spectral-Analysis-Null-Evaluator
 ```
 
 **Done when:** `external/iPlug2/iPlug2.cmake` exists. If `external/iPlug2` is empty, run `git submodule update --init`. From here on, this file is also at `.dev/docs/dev-env-restore.md` in the clone.

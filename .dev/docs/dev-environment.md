@@ -64,7 +64,7 @@ cd C:\dev\SANE
 git submodule update --init
 ```
 
-The examples in this guide use `C:\dev\SANE` and `C:\dev\reaper`. This VM actually uses `C:\.DEV\repos\Spectral-Analysis-Null-Effector` and `C:\.DEV\REAPER` (see the runbook). Use whichever paths you chose.
+The examples in this guide use `C:\dev\SANE` and `C:\dev\reaper`. This VM actually uses `C:\.DEV\repos\Spectral-Analysis-Null-Evaluator` and `C:\.DEV\REAPER` (see the runbook). Use whichever paths you chose.
 
 The repo is private, so the VM needs GitHub credentials. Give it a **fine-grained personal access token scoped to this one repository** (Contents: read/write), not your main login. If the VM is ever compromised, only this repo is exposed, and you can revoke the token on its own.
 
