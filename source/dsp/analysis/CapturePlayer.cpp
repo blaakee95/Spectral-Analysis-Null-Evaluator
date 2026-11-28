@@ -69,6 +69,16 @@ void CapturePlayer::stepHit (int direction) noexcept
     cursorPos = shown->onsetSample (static_cast<std::size_t> (index));
 }
 
+void CapturePlayer::stepFrame (int frames) noexcept
+{
+    if (! showing() || shown->frames().empty())
+        return;
+    const long long last = static_cast<long long> (shown->frames().size()) - 1;
+    const long long target = std::clamp (shown->frameIndexAt (cursorPos) + frames, 0LL, last);
+    isPlaying = false;
+    seek (shown->frameCentre (static_cast<std::size_t> (target)));
+}
+
 void CapturePlayer::seek (long long sample) noexcept
 {
     if (! showing())

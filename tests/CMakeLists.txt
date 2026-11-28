@@ -6,6 +6,7 @@ FetchContent_MakeAvailable(Catch2)
 
 add_executable(sane_tests
     test_Capture.cpp
+    test_CaptureKeys.cpp
     test_CapturePlayer.cpp
     test_ColorMaps.cpp
     test_Fft.cpp

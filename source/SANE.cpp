@@ -7,6 +7,7 @@
 #if IPLUG_EDITOR
 #include "IControls.h"
 #include "ui/CaptureBarControl.h"
+#include "ui/CaptureKeys.h"
 #include "ui/CaptureView.h"
 #include "ui/GLSupport.h"
 #include "ui/PhaseControl.h"
@@ -122,6 +123,24 @@ SANE::SANE(const InstanceInfo& info)
     callbacks.nextHit = [this] { StepHit(+1); };
     callbacks.seek = [this](long long sample) { SeekCapture(sample); };
     pGraphics->AttachControl(new CaptureBarControl(captureBar, std::move(callbacks)), kCtrlTagCaptureBar);
+
+    // A / D step through a snapshot: a frame at a time in the views drawn from spectrum frames, a hit
+    // at a time in the Transients view; with Shift, five. Any other key, Ctrl or Alt, or Live mode:
+    // returned unhandled, so iPlug2 passes it on to the host. Key up is claimed for the same keys, so the
+    // host never sees half a keystroke.
+    pGraphics->SetKeyHandlerFunc([this](const IKeyPress& key, bool isUp) {
+      const int step = sane::ui::captureKeyStep(key.VK, key.S, key.C, key.A, mPlayer.showing());
+      if (step == 0)
+        return false;
+      if (!isUp)
+      {
+        if (GetParam(kParamView)->Int() == kViewTransients)
+          StepHit(step);
+        else
+          StepFrame(step);
+      }
+      return true;
+    });
 
     UpdateViewVisibility();
     UpdateCaptureViews(); // an existing capture survives closing and reopening the editor
@@ -536,9 +555,16 @@ void SANE::CycleSpeed()
   UpdateCaptureViews();
 }
 
-void SANE::StepHit(int direction)
+void SANE::StepHit(int hits)
 {
-  mPlayer.stepHit(direction);
+  for (int i = 0; i < std::abs(hits); ++i)
+    mPlayer.stepHit(hits < 0 ? -1 : 1);
+  UpdateCaptureViews();
+}
+
+void SANE::StepFrame(int frames)
+{
+  mPlayer.stepFrame(frames);
   UpdateCaptureViews();
 }
 

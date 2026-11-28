@@ -85,6 +85,7 @@ TEST_CASE ("Capture player: moving through a capture does nothing unless it is s
     const int selected = p.selectedOnset();
     CHECK_FALSE (p.togglePlay());
     p.stepHit (-1);
+    p.stepFrame (+1);
     p.seek (0);
     CHECK_FALSE (p.advance (0.1));
     CHECK (p.cursor() == cursor);
@@ -176,6 +177,48 @@ TEST_CASE ("Capture player: stepping goes hit to hit, pauses, and stops at the e
     p.stepHit (-1);
     CHECK (p.selectedOnset() == 1);
     CHECK (p.cursor() == hit (p, 1));
+}
+
+TEST_CASE ("Capture player: frame stepping goes frame to frame, pauses, and stops at the ends", "[capture][player]")
+{
+    CapturePlayer p;
+    p.load (analyse(), true);
+    const auto& c = *p.capture();
+    REQUIRE (c.frames().size() > 4);
+    const long long frame = c.frameIndexAt (p.cursor());
+    REQUIRE (p.togglePlay());
+
+    p.stepFrame (+1);
+    CHECK_FALSE (p.playing());
+    CHECK (p.cursor() == c.frameCentre (static_cast<std::size_t> (frame + 1)));
+    p.stepFrame (+1);
+    p.stepFrame (-1);
+    CHECK (p.cursor() == c.frameCentre (static_cast<std::size_t> (frame + 1)));
+
+    // From between two frames: to the frame after the nearest one.
+    p.seek (c.frameCentre (10) + static_cast<long long> (c.hopSize() / 4));
+    p.stepFrame (+1);
+    CHECK (p.cursor() == c.frameCentre (11));
+
+    // Several at once (Shift), clamped at the end.
+    p.stepFrame (+5);
+    CHECK (p.cursor() == c.frameCentre (16));
+    p.stepFrame (-5);
+    CHECK (p.cursor() == c.frameCentre (11));
+    const auto lastFrame5 = c.frames().size() - 1;
+    p.seek (c.frameCentre (lastFrame5 - 2));
+    p.stepFrame (+5);
+    CHECK (p.cursor() == c.frameCentre (lastFrame5));
+
+    const auto lastFrame = c.frames().size() - 1;
+    p.seek (1LL << 40);
+    p.stepFrame (+1); // past the last: stays on it
+    CHECK (c.frameIndexAt (p.cursor()) == static_cast<long long> (lastFrame));
+    p.seek (0);
+    const long long first = c.frameIndexAt (p.cursor());
+    p.stepFrame (-1); // nothing before the capture's start
+    CHECK (c.frameIndexAt (p.cursor()) == first);
+    CHECK (p.cursor() >= 0);
 }
 
 TEST_CASE ("Capture player: seeking clamps, and selects a hit only within a quarter of the window", "[capture][player]")

@@ -147,6 +147,11 @@ CaptureSnapshot ──► worker: CaptureAnalysis(mid) ┐
 
 - **The transport** is `CapturePlayer` (`tests/test_CapturePlayer.cpp`). The plugin's handlers (the
   capture bar's buttons, clicks in the transient view) pass the user's action to it and redraw.
+- **Keys:** the editor's `SetKeyHandlerFunc` takes only A and D, alone or with Shift (five steps),
+  only while a snapshot is shown (`ui/CaptureKeys.h`, `tests/test_CaptureKeys.cpp`): spectrum frames
+  back or forward (`CapturePlayer::stepFrame`) in the Spectrum and Phase views, hits in the Transients view. Every
+  other key is returned unhandled, and iPlug2 passes it to the host. Whether a key reaches SANE at
+  all is up to the host and keyboard focus, so nothing may depend on it.
 - **Modes:** Live or Snapshot. Only the user switches between them; the host's transport never does.
   Switching to Live keeps the snapshot, cursor and zoom for when the user comes back. A new capture
   replaces the old one, and shows it unless the user went Live while it was being analysed.

@@ -171,6 +171,7 @@ Live views move fast. SANE always remembers the last 30 seconds, even with its w
 | **Play / Pause** | Plays through the snapshot |
 | **1x** | Playback speed: 1x, ½x or ¼x |
 | **◀ hit / hit ▶** | Jumps to the previous or next hit |
+| **A / D keys** | Step back or forward: a moment at a time in the Spectrum and Phase views, a hit at a time in the Transients view. Hold **Shift** to step five at a time. Your mouse stays free to hover over the view while you step |
 | **Overview strip** | Click or drag to move through the snapshot. Gray shows the mix's level, and the ticks are hits, coloured like the transient markers. An orange line marks a gap (see below) |
 
 In a snapshot, every view shows the moment under the cursor, and the time readout shows where it is in the song.
@@ -179,6 +180,7 @@ In a snapshot, every view shows the moment under the cursor, and the time readou
 - **Gaps.** If your computer is very busy (or SANE's window is held up for a few seconds), SANE can miss a moment of audio. The bar then shows an orange "Skipped … of audio just now" for 10 seconds, and a snapshot that includes that moment marks it with an orange line in the overview and says "gaps" in the summary line. Around a gap, the views join the audio either side, so a click or jump there may not be in your music.
 - Only you switch between Live and Snapshot. Starting or stopping playback in your DAW doesn't, so you can play the song again while studying a snapshot.
 - Only **Capture** replaces the snapshot. There's one snapshot at a time.
+- **A / D need SANE to have the keyboard.** Click anywhere in SANE's window first. If clicking in your DAW moves the keyboard back to it, click SANE again. Some DAWs keep letter keys for their own shortcuts, or play notes with them: if A and D do nothing, turn on your DAW's option to send keyboard input to the plug-in (in REAPER, it's in the FX window's menu), or use the hit buttons. A and D only do this in a snapshot. In Live, and with Ctrl or Alt held, they go to your DAW as usual.
 - Snapshots aren't saved with your project. Closing SANE, or changing the sample rate, discards one.
 
 ## Messages

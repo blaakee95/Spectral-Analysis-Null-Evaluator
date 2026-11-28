@@ -49,6 +49,11 @@ public:
     /** To the previous (-1) or next (+1) hit, pausing. Nothing past the first or last. */
     void stepHit (int direction) noexcept;
 
+    /** To the centre of the spectrum frame `frames` away (negative: back), pausing, and selecting a hit
+        as seek() does. Clamped to the first and last frame (a frame centred before the capture starts
+        can't be reached). */
+    void stepFrame (int frames) noexcept;
+
     /** Moves the cursor (clamped to the capture) and selects the nearest hit if it lies within a
         quarter of the zoomed window, else none. */
     void seek (long long sample) noexcept;

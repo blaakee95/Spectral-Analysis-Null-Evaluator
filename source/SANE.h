@@ -105,7 +105,8 @@ private:
   void DiscardSnapshot();        // only on a sample-rate change, when its positions no longer match
   void TogglePlay();
   void CycleSpeed();
-  void StepHit(int direction);       // -1 previous, +1 next
+  void StepHit(int hits);            // signed: -1 previous, +1 next; more steps that many hits
+  void StepFrame(int frames);        // signed: spectrum frames back (-) or forward (+)
   void SeekCapture(long long sample);
   void ZoomCapture(int direction);   // +1 wider, -1 narrower
   /** Sends the capture state (or live) to every view and the capture bar. */
