@@ -92,10 +92,8 @@ public:
         std::fwrite (&songSamplePos, sizeof (songSamplePos), 1, file);
         std::fwrite (&present, 1, 1, file);
         std::fwrite (&droppedBefore, sizeof (droppedBefore), 1, file);
-        std::fwrite (stems, sizeof (float), size, file);
-        std::fwrite (ref, sizeof (float), size, file);
-        std::fwrite (stemsSide, sizeof (float), size, file);
-        std::fwrite (refSide, sizeof (float), size, file);
+        for (const float* signal : { stems, ref, stemsSide, refSide }) // the order the format gives
+            std::fwrite (signal, sizeof (float), size, file);
     }
 
     /** Records the drop count so far, if it changed since the last call. */
@@ -164,16 +162,14 @@ inline bool readTapDump (const std::string& path, TapDump& out, std::string& err
         {
             TapPacket p;
             std::uint8_t present = 0;
-            p.stems.resize (out.packetSize);
-            p.ref.resize (out.packetSize);
-            p.stemsSide.resize (out.packetSize);
-            p.refSide.resize (out.packetSize);
-            if (std::fread (&p.songSamplePos, sizeof (double), 1, f) != 1 || std::fread (&present, 1, 1, f) != 1
-                || std::fread (&p.droppedBefore, sizeof (p.droppedBefore), 1, f) != 1
-                || std::fread (p.stems.data(), sizeof (float), out.packetSize, f) != out.packetSize
-                || std::fread (p.ref.data(), sizeof (float), out.packetSize, f) != out.packetSize
-                || std::fread (p.stemsSide.data(), sizeof (float), out.packetSize, f) != out.packetSize
-                || std::fread (p.refSide.data(), sizeof (float), out.packetSize, f) != out.packetSize)
+            bool complete = std::fread (&p.songSamplePos, sizeof (double), 1, f) == 1 && std::fread (&present, 1, 1, f) == 1
+                            && std::fread (&p.droppedBefore, sizeof (p.droppedBefore), 1, f) == 1;
+            for (auto* signal : { &p.stems, &p.ref, &p.stemsSide, &p.refSide }) // the order the format gives
+            {
+                signal->resize (out.packetSize);
+                complete = complete && std::fread (signal->data(), sizeof (float), out.packetSize, f) == out.packetSize;
+            }
+            if (! complete)
             {
                 out.truncated = true;
                 break;

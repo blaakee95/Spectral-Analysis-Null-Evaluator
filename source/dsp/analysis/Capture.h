@@ -5,6 +5,7 @@
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "dsp/analysis/TransientAnalyzer.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -63,7 +64,7 @@ public:
     /** Appends a packet with no side signal (mono content). */
     void push (const float* stems, const float* ref, const CapturePacketInfo& info) noexcept;
 
-    std::size_t capacity() const noexcept { return stemsBuf.size(); }
+    std::size_t capacity() const noexcept { return bufs[0].size(); }
     std::size_t size() const noexcept { return filledPackets * kCapturePacketSize; }
     double sampleRate() const noexcept { return fs; }
 
@@ -72,7 +73,9 @@ public:
 
 private:
     double fs = 0.0;
-    std::vector<float> stemsBuf, refBuf, stemsSideBuf, refSideBuf;
+    /** The four recorded signals, in this order: stems mid, reference mid, stems side, reference side. */
+    static constexpr std::size_t kSignals = 4;
+    std::array<std::vector<float>, kSignals> bufs;
     std::vector<CapturePacketInfo> infoBuf;
     std::size_t nextPacket = 0, filledPackets = 0;
 };

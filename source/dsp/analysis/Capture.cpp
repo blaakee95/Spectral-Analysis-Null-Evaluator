@@ -7,23 +7,27 @@
 
 namespace sane::analysis
 {
+namespace
+{
+/** A snapshot's signals in CaptureRing's buffer order. */
+std::array<std::vector<float>*, 4> signalsOf (CaptureSnapshot& s) noexcept { return { &s.stems, &s.ref, &s.stemsSide, &s.refSide }; }
+} // namespace
+
 void CaptureRing::prepare (double sampleRate, double seconds)
 {
     // Empty first (consistent: push() checks infoBuf), then build the new buffers aside and move them in.
-    for (auto* buf : { &stemsBuf, &refBuf, &stemsSideBuf, &refSideBuf })
-        std::vector<float>().swap (*buf);
+    for (auto& buf : bufs)
+        std::vector<float>().swap (buf);
     std::vector<CapturePacketInfo>().swap (infoBuf);
     reset();
     fs = sampleRate;
 
     const auto packets = static_cast<std::size_t> (std::ceil (std::max (0.0, sampleRate * seconds) / static_cast<double> (kCapturePacketSize)));
-    std::vector<float> stems (packets * kCapturePacketSize, 0.0f), ref (stems.size(), 0.0f), stemsSide (stems.size(), 0.0f),
-        refSide (stems.size(), 0.0f);
+    std::array<std::vector<float>, kSignals> fresh;
+    for (auto& buf : fresh)
+        buf.assign (packets * kCapturePacketSize, 0.0f);
     std::vector<CapturePacketInfo> info (packets);
-    stemsBuf = std::move (stems);
-    refBuf = std::move (ref);
-    stemsSideBuf = std::move (stemsSide);
-    refSideBuf = std::move (refSide);
+    bufs = std::move (fresh);
     infoBuf = std::move (info);
 }
 
@@ -39,10 +43,9 @@ void CaptureRing::push (const float* stems, const float* ref, const float* stems
     if (infoBuf.empty())
         return;
     const auto offset = static_cast<std::ptrdiff_t> (nextPacket * kCapturePacketSize);
-    std::copy (stems, stems + kCapturePacketSize, stemsBuf.begin() + offset);
-    std::copy (ref, ref + kCapturePacketSize, refBuf.begin() + offset);
-    std::copy (stemsSide, stemsSide + kCapturePacketSize, stemsSideBuf.begin() + offset);
-    std::copy (refSide, refSide + kCapturePacketSize, refSideBuf.begin() + offset);
+    const float* const in[kSignals] = { stems, ref, stemsSide, refSide };
+    for (std::size_t k = 0; k < kSignals; ++k)
+        std::copy (in[k], in[k] + kCapturePacketSize, bufs[k].begin() + offset);
     infoBuf[nextPacket] = info;
     nextPacket = (nextPacket + 1) % infoBuf.size();
     filledPackets = std::min (filledPackets + 1, infoBuf.size());
@@ -60,7 +63,8 @@ CaptureSnapshot CaptureRing::snapshot() const
     s.sampleRate = fs;
     const std::size_t total = infoBuf.size();
     const std::size_t first = (nextPacket + total - filledPackets) % std::max<std::size_t> (1, total); // oldest packet
-    for (auto* v : { &s.stems, &s.ref, &s.stemsSide, &s.refSide })
+    const auto out = signalsOf (s);
+    for (auto* v : out)
         v->reserve (size());
     s.packets.reserve (filledPackets);
     for (std::size_t p = 0; p < filledPackets; ++p)
@@ -68,10 +72,8 @@ CaptureSnapshot CaptureRing::snapshot() const
         const std::size_t packet = (first + p) % total;
         const auto begin = static_cast<std::ptrdiff_t> (packet * kCapturePacketSize);
         const auto end = begin + static_cast<std::ptrdiff_t> (kCapturePacketSize);
-        s.stems.insert (s.stems.end(), stemsBuf.begin() + begin, stemsBuf.begin() + end);
-        s.ref.insert (s.ref.end(), refBuf.begin() + begin, refBuf.begin() + end);
-        s.stemsSide.insert (s.stemsSide.end(), stemsSideBuf.begin() + begin, stemsSideBuf.begin() + end);
-        s.refSide.insert (s.refSide.end(), refSideBuf.begin() + begin, refSideBuf.begin() + end);
+        for (std::size_t k = 0; k < kSignals; ++k)
+            out[k]->insert (out[k]->end(), bufs[k].begin() + begin, bufs[k].begin() + end);
         s.packets.push_back (infoBuf[packet]);
     }
     return s;
