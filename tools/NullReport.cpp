@@ -170,51 +170,24 @@ std::string timestamp (double seconds)
     std::snprintf (buf, sizeof (buf), "%d:%04.1f", m, seconds - 60.0 * m);
     return buf;
 }
-} // namespace
-
-bool analyseNull (const AudioFile& stems, const AudioFile& reference, const NullReportOptions& options, NullReport& report,
-                  std::string& error)
+/** The broadband figures: best-fit gain and the null without it, the same as the plugin's summary
+    readout, and for a single stem, its energy share and stem fit. */
+void summariseBroadband (const std::vector<float>& s, const std::vector<float>& r, double sampleRate, NullReport& report)
 {
-    if (stems.channels.empty() || reference.channels.empty())
-    {
-        error = "empty input";
-        return false;
-    }
-    if (stems.sampleRate != reference.sampleRate)
-    {
-        error = "sample rates differ: " + std::to_string (stems.sampleRate) + " vs " + std::to_string (reference.sampleRate);
-        return false;
-    }
+    analysis::NullSums sums;
+    sums.add (s.data(), r.data(), s.size());
+    const auto summary = analysis::summariseNull (sums, sampleRate);
+    report.gainDb = summary.offsetValid ? summary.levelOffsetDb : 0.0;
+    report.gainCorrectedNullDb = summary.offsetValid ? summary.offsetRemovedNullDb : summary.nullDb;
+    report.energyShareDb = summary.energyShareDb;
+    report.stemFitValid = summary.valid && summary.fitValid;
+    report.stemFitDb = report.stemFitValid ? summary.stemFitDb : 0.0;
+}
 
-    report = NullReport {};
-    report.sampleRate = stems.sampleRate;
-    report.stemsFrames = stems.numFrames();
-    report.referenceFrames = reference.numFrames();
-    const std::size_t n = std::min (report.stemsFrames, report.referenceFrames);
-    report.comparedFrames = n;
-
-    const auto s = mid (stems, n);
-    const auto r = mid (reference, n);
-
-    estimateLag (s, r, options.maxLagSamples, report.lagSamples, report.lagCorrelation);
-    report.polarityInverted = report.lagCorrelation < 0.0;
-
-    // Best-fit gain and the null without it: the same figures as the plugin's summary readout.
-    {
-        analysis::NullSums sums;
-        sums.add (s.data(), r.data(), n);
-        const auto summary = analysis::summariseNull (sums, stems.sampleRate);
-        report.gainDb = summary.offsetValid ? summary.levelOffsetDb : 0.0;
-        report.gainCorrectedNullDb = summary.offsetValid ? summary.offsetRemovedNullDb : summary.nullDb;
-
-        // For a single stem: the same figures as the plugin's summary in Single stem mode.
-        report.energyShareDb = summary.energyShareDb;
-        report.stemFitValid = summary.valid && summary.fitValid;
-        report.stemFitDb = report.stemFitValid ? summary.stemFitDb : 0.0;
-    }
-    report.fitBands = fitBands (s, r, stems.sampleRate);
-
-    // Broadband null, per channel and mid.
+/** The broadband null of each channel over the first `n` frames, and of the mids (`s`, `r`) when there's more than one. */
+void channelNulls (const AudioFile& stems, const AudioFile& reference, const std::vector<float>& s, const std::vector<float>& r,
+                   std::size_t n, NullReport& report)
+{
     const std::size_t common = std::min (stems.channels.size(), reference.channels.size());
     for (std::size_t c = 0; c < common; ++c)
     {
@@ -227,14 +200,17 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
         report.channelNames.push_back ("mid");
         report.channelNulls.push_back (analysis::computeNullResidual (s, r));
     }
+}
 
-    // Long-term octave-band levels from the same analysis the editor shows.
+/** Long-term octave-band levels, residual depth and phase, from the same analysis the editor shows. */
+void spectralBands (const std::vector<float>& s, const std::vector<float>& r, double sampleRate, NullReport& report)
+{
     std::array<double, analysis::kSpectrumPoints> powS {}, powR {}, powRes {};
     std::array<double, analysis::kSpectrumPoints> phaseRe {}, phaseIm {}, cohSum {}, cohCount {};
     analysis::SpectrumAnalyzer analyzer;
-    analyzer.prepare (stems.sampleRate);
+    analyzer.prepare (sampleRate);
     std::size_t frames = 0;
-    analyzer.push (s.data(), r.data(), n, [&] (const analysis::DisplayFrame& f) {
+    analyzer.push (s.data(), r.data(), s.size(), [&] (const analysis::DisplayFrame& f) {
         for (std::size_t i = 0; i < analysis::kSpectrumPoints; ++i)
         {
             powS[i] += std::pow (10.0, f.stemsDb[i] / 10.0);
@@ -257,7 +233,7 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
         std::size_t count = 0;
         for (std::size_t i = 0; i < analysis::kSpectrumPoints; ++i)
         {
-            if (inOctaveBand (analysis::spectrumPointHz (i), centre, stems.sampleRate))
+            if (inOctaveBand (analysis::spectrumPointHz (i), centre, sampleRate))
             {
                 bs += powS[i];
                 br += powR[i];
@@ -284,38 +260,45 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
         ph.coherence = ccount > 0.0 ? csum / ccount : 0.0;
         report.phaseBands.push_back (ph);
     });
+}
 
-    // Transients: onsets in the reference and how the stems' attacks compare.
-    {
-        analysis::TransientAnalyzer transients;
-        transients.prepare (stems.sampleRate);
-        std::vector<OnsetSummary> onsets;
-        // Measured after removing the best-fit gain, so a broadband level offset doesn't read as
-        // transient damage. A pre-echo of exactly 0 means both signals were silent (gated): keep it 0.
-        transients.push (s.data(), r.data(), n, [] (const analysis::EnvelopeBlock&) {}, [&] (const analysis::OnsetEvent& e) {
-            const double preEcho = e.preEchoDb == 0.0f ? 0.0 : e.preEchoDb - report.gainDb;
-            onsets.push_back ({ e.timeSeconds, e.attackDeltaDb - report.gainDb, preEcho, e.refPeakDb });
-        });
-        report.onsetCount = onsets.size();
-        if (! onsets.empty())
-        {
-            const auto median = [&] (auto member) {
-                std::vector<double> v;
-                for (const auto& o : onsets)
-                    v.push_back (o.*member);
-                std::nth_element (v.begin(), v.begin() + static_cast<std::ptrdiff_t> (v.size() / 2), v.end());
-                return v[v.size() / 2];
-            };
-            report.medianAttackDeltaDb = median (&OnsetSummary::attackDeltaDb);
-            report.medianPreEchoDb = median (&OnsetSummary::preEchoDb);
-            std::sort (onsets.begin(), onsets.end(), [] (const OnsetSummary& a, const OnsetSummary& b) { return a.attackDeltaDb < b.attackDeltaDb; });
-            onsets.resize (std::min (onsets.size(), options.numSoftestOnsets));
-            report.softestOnsets = std::move (onsets);
-        }
-    }
+/** Onsets in the reference and how the stems' attacks compare: the count, the medians and the softest.
+    Measured after removing report.gainDb, so a broadband level offset doesn't read as transient
+    damage; summariseBroadband must have run. */
+void onsets (const std::vector<float>& s, const std::vector<float>& r, double sampleRate, const NullReportOptions& options,
+             NullReport& report)
+{
+    analysis::TransientAnalyzer transients;
+    transients.prepare (sampleRate);
+    std::vector<OnsetSummary> found;
+    // A pre-echo of exactly 0 means both signals were silent (gated): keep it 0.
+    transients.push (s.data(), r.data(), s.size(), [] (const analysis::EnvelopeBlock&) {}, [&] (const analysis::OnsetEvent& e) {
+        const double preEcho = e.preEchoDb == 0.0f ? 0.0 : e.preEchoDb - report.gainDb;
+        found.push_back ({ e.timeSeconds, e.attackDeltaDb - report.gainDb, preEcho, e.refPeakDb });
+    });
+    report.onsetCount = found.size();
+    if (found.empty())
+        return;
+    const auto median = [&] (auto member) {
+        std::vector<double> v;
+        for (const auto& o : found)
+            v.push_back (o.*member);
+        std::nth_element (v.begin(), v.begin() + static_cast<std::ptrdiff_t> (v.size() / 2), v.end());
+        return v[v.size() / 2];
+    };
+    report.medianAttackDeltaDb = median (&OnsetSummary::attackDeltaDb);
+    report.medianPreEchoDb = median (&OnsetSummary::preEchoDb);
+    std::sort (found.begin(), found.end(), [] (const OnsetSummary& a, const OnsetSummary& b) { return a.attackDeltaDb < b.attackDeltaDb; });
+    found.resize (std::min (found.size(), options.numSoftestOnsets));
+    report.softestOnsets = std::move (found);
+}
 
-    // Worst windows by broadband null.
-    const auto window = static_cast<std::size_t> (options.windowSeconds * stems.sampleRate);
+/** The windows with the worst broadband null, worst first, skipping those quieter than options.windowGateDb. */
+void worstWindows (const std::vector<float>& s, const std::vector<float>& r, double sampleRate, const NullReportOptions& options,
+                   NullReport& report)
+{
+    const std::size_t n = s.size();
+    const auto window = static_cast<std::size_t> (options.windowSeconds * sampleRate);
     std::vector<NullWindow> windows;
     for (std::size_t start = 0; window > 0 && start + window <= n; start += window)
     {
@@ -324,11 +307,48 @@ bool analyseNull (const AudioFile& stems, const AudioFile& reference, const Null
         const double refDb = res.referenceRms > 0.0 ? 20.0 * std::log10 (res.referenceRms) : analysis::kNullFloorDb;
         if (refDb < options.windowGateDb)
             continue;
-        windows.push_back ({ static_cast<double> (start) / stems.sampleRate, res.residualDb, refDb });
+        windows.push_back ({ static_cast<double> (start) / sampleRate, res.residualDb, refDb });
     }
     std::sort (windows.begin(), windows.end(), [] (const NullWindow& a, const NullWindow& b) { return a.residualDb > b.residualDb; });
     windows.resize (std::min (windows.size(), options.numWorstWindows));
     report.worstWindows = std::move (windows);
+}
+} // namespace
+
+bool analyseNull (const AudioFile& stems, const AudioFile& reference, const NullReportOptions& options, NullReport& report,
+                  std::string& error)
+{
+    if (stems.channels.empty() || reference.channels.empty())
+    {
+        error = "empty input";
+        return false;
+    }
+    if (stems.sampleRate != reference.sampleRate)
+    {
+        error = "sample rates differ: " + std::to_string (stems.sampleRate) + " vs " + std::to_string (reference.sampleRate);
+        return false;
+    }
+
+    report = NullReport {};
+    report.sampleRate = stems.sampleRate;
+    report.stemsFrames = stems.numFrames();
+    report.referenceFrames = reference.numFrames();
+    const std::size_t n = std::min (report.stemsFrames, report.referenceFrames);
+    report.comparedFrames = n;
+
+    // Everything but the per-channel nulls compares the mids, over the common length.
+    const auto s = mid (stems, n);
+    const auto r = mid (reference, n);
+    const double fs = stems.sampleRate;
+
+    estimateLag (s, r, options.maxLagSamples, report.lagSamples, report.lagCorrelation);
+    report.polarityInverted = report.lagCorrelation < 0.0;
+    summariseBroadband (s, r, fs, report);
+    report.fitBands = fitBands (s, r, fs);
+    channelNulls (stems, reference, s, r, n, report);
+    spectralBands (s, r, fs, report);
+    onsets (s, r, fs, options, report); // after summariseBroadband: uses report.gainDb
+    worstWindows (s, r, fs, options, report);
     return true;
 }
 
