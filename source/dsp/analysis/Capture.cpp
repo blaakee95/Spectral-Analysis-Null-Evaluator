@@ -151,6 +151,21 @@ long long CaptureAnalysis::frameIndexAt (long long sample) const noexcept
     return std::clamp (static_cast<long long> (k), 0LL, static_cast<long long> (frameList.size()) - 1);
 }
 
+const DisplayFrame* CaptureAnalysis::frameAt (long long sample) const noexcept
+{
+    const long long k = frameIndexAt (sample);
+    return k >= 0 ? &frameList[static_cast<std::size_t> (k)] : nullptr;
+}
+
+bool CaptureAnalysis::refPresentAt (long long sample) const noexcept
+{
+    const auto& packets = snap->packets;
+    if (packets.empty())
+        return true;
+    const auto p = std::clamp<long long> (sample / static_cast<long long> (kCapturePacketSize), 0, static_cast<long long> (packets.size()) - 1);
+    return packets[static_cast<std::size_t> (p)].refPresent;
+}
+
 long long CaptureAnalysis::onsetSample (std::size_t index) const noexcept
 {
     return static_cast<long long> (onsetList[index].block * blockLen);

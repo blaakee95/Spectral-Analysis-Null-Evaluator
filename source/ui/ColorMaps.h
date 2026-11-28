@@ -68,6 +68,14 @@ inline Rgba mix (Rgba from, Rgba to, float t) noexcept
     return { ch (from.r, to.r), ch (from.g, to.g), ch (from.b, to.b), ch (from.a, to.a) };
 }
 
+/** Neutral at 0, moving towards blue (negative) or red (positive) and saturating at +-range. The
+    square-root curve keeps small values visible. */
+inline Rgba bipolarCell (float value, float range) noexcept
+{
+    const float t = std::clamp (value / range, -1.0f, 1.0f);
+    return mix (palette::historyNeutral, t < 0.0f ? palette::historyQuieter : palette::historyLouder, std::sqrt (std::abs (t)));
+}
+
 /** 0 at the delta gate, 1 once the louder signal is kFadeRangeDb above it. */
 inline float levelVisibility (float levelDb) noexcept
 {
@@ -80,10 +88,7 @@ inline float levelVisibility (float levelDb) noexcept
     `levelDb` is the louder of the two signals: quiet cells fade into the background. */
 inline Rgba deltaColor (float deltaDb, float levelDb) noexcept
 {
-    const float t = std::clamp (deltaDb / kDeltaRangeDb, -1.0f, 1.0f);
-    const Rgba hue = t < 0.0f ? palette::historyQuieter : palette::historyLouder;
-    const Rgba cell = detail::mix (palette::historyNeutral, hue, std::sqrt (std::abs (t)));
-    return detail::mix (palette::background, cell, detail::levelVisibility (levelDb));
+    return detail::mix (palette::background, detail::bipolarCell (deltaDb, kDeltaRangeDb), detail::levelVisibility (levelDb));
 }
 
 /** History-strip colour for null depth (residual relative to the reference, dB): neutral for a
@@ -117,9 +122,7 @@ inline float fitVisibility (float shareDb) noexcept
     signal is quiet. */
 inline Rgba fitColor (float fitDb, float shareDb, float levelDb) noexcept
 {
-    const float t = std::clamp (fitDb / kDeltaRangeDb, -1.0f, 1.0f);
-    const Rgba cell = detail::mix (palette::historyNeutral, t < 0.0f ? palette::historyQuieter : palette::historyLouder, std::sqrt (std::abs (t)));
-    return detail::mix (palette::background, cell, fitVisibility (shareDb) * detail::levelVisibility (levelDb));
+    return detail::mix (palette::background, detail::bipolarCell (fitDb, kDeltaRangeDb), fitVisibility (shareDb) * detail::levelVisibility (levelDb));
 }
 
 /** A hit is drawn faint where the stems hardly have it (OnsetEvent::stemsHit, the stems' spectral rise
@@ -140,7 +143,6 @@ inline float hitOpacity (float stemsHit) noexcept
     red when sharper, neutral when matched, saturating at kOnsetRangeDb. */
 inline Rgba onsetColor (float attackDeltaDb) noexcept
 {
-    const float t = std::clamp (attackDeltaDb / kOnsetRangeDb, -1.0f, 1.0f);
-    return detail::mix (palette::historyNeutral, t < 0.0f ? palette::historyQuieter : palette::historyLouder, std::sqrt (std::abs (t)));
+    return detail::bipolarCell (attackDeltaDb, kOnsetRangeDb);
 }
 } // namespace sane::ui

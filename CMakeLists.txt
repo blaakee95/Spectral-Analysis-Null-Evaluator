@@ -80,6 +80,7 @@ if(SANE_BUILD_PLUGIN)
             source/testhooks/TapDump.h
             source/ui/CaptureBarControl.h
             source/ui/CaptureView.h
+            source/ui/DrawHelpers.h
             source/ui/ColorMaps.h
             source/ui/GLSupport.h
             source/ui/PhaseControl.h

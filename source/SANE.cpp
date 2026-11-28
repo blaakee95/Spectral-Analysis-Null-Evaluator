@@ -48,23 +48,23 @@ SANE::SANE(const InstanceInfo& info)
 
     pGraphics->AttachPanelBackground(toIColor(palette::background));
     pGraphics->EnableMouseOver(true); // the Spectrum view's hover readout
-    pGraphics->LoadFont("Roboto-Regular", ROBOTO_FN);
+    pGraphics->LoadFont(kFont, ROBOTO_FN);
 
     const IRECT bounds = pGraphics->GetBounds().GetPadded(-12.f);
     const IRECT header = bounds.GetFromTop(36.f);
     const IRECT body = bounds.GetReducedFromTop(44.f);
-    const IRECT summary = body.GetFromTop(20.f).GetReducedFromLeft(34.f);
+    const IRECT summary = body.GetFromTop(20.f).GetReducedFromLeft(detail::kAxisGutter);
     const IRECT captureBar = body.GetFromBottom(40.f);
     const IRECT history = body.GetReducedFromBottom(48.f).GetFromBottom(130.f);
     const IRECT overlay = body.GetReducedFromBottom(48.f + 140.f).GetReducedFromTop(28.f);
 
     pGraphics->AttachControl(new ITextControl(header.GetFromLeft(70.f), "SANE",
-                                              IText(22.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near)));
+                                              IText(22.f, toIColor(palette::gridLabel), kFont, EAlign::Near)));
 
     const IVStyle tabStyle = DEFAULT_STYLE.WithShowLabel(false)
                                .WithDrawShadows(false)
                                .WithRoundness(0.3f)
-                               .WithValueText(IText(14.f, COLOR_WHITE, "Roboto-Regular"))
+                               .WithValueText(IText(14.f, COLOR_WHITE, kFont))
                                .WithColor(kBG, toIColor(palette::historyNeutral))
                                .WithColor(kFG, toIColor(palette::historyNeutral))
                                .WithColor(kPR, IColor(255, 90, 90, 100))
@@ -86,7 +86,7 @@ SANE::SANE(const InstanceInfo& info)
     // right (attached after the overlay, so it's on top of it and takes the clicks).
     pGraphics->AttachControl(new IVTabSwitchControl(overlay.GetFromTop(18.f).GetReducedFromRight(4.f).GetFromRight(210.f), kParamDeltaMode,
                                                     {"Level", "Residual", "Fit"}, "",
-                                                    tabStyle.WithValueText(IText(12.f, COLOR_WHITE, "Roboto-Regular"))),
+                                                    tabStyle.WithValueText(IText(12.f, COLOR_WHITE, kFont))),
                              kCtrlTagDeltaModeSwitch);
 
     CaptureBarControl::Callbacks callbacks;

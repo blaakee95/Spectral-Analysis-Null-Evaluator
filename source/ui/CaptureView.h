@@ -26,6 +26,13 @@ struct CaptureViewState
   double ZoomSeconds() const { return kCaptureZoomSeconds[zoom]; }
 };
 
+/** What a view keeps of SetCaptureView's `state`: a copy while a capture is shown, and an empty state
+    (no capture) for live data. */
+inline CaptureViewState captureStateOrLive(const CaptureViewState* state)
+{
+  return state != nullptr && state->capture != nullptr ? *state : CaptureViewState {};
+}
+
 /** A view that can show a capture. `state` is nullptr for live data; otherwise it stays valid only
     for the duration of the call, so implementations copy what they need. */
 class ICaptureView

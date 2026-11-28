@@ -113,6 +113,12 @@ public:
     /** Index of the frame whose window centre is nearest `sample`, or -1 if there are no frames. */
     long long frameIndexAt (long long sample) const noexcept;
 
+    /** The frame whose window centre is nearest `sample`, or nullptr if there are no frames. */
+    const DisplayFrame* frameAt (long long sample) const noexcept;
+
+    /** Whether the reference (sidechain) was connected when `sample` was recorded (true for an empty capture). */
+    bool refPresentAt (long long sample) const noexcept;
+
     /** First sample of onset `index`. */
     long long onsetSample (std::size_t index) const noexcept;
 

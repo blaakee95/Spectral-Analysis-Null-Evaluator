@@ -9,7 +9,8 @@
 // (the whole capture) and the frame at the cursor, through ICaptureView.
 
 #include "dsp/analysis/NullSummary.h"
-#include "ui/SpectrumControls.h"
+#include "ui/CaptureView.h"
+#include "ui/DrawHelpers.h"
 
 #include <cmath>
 #include <cstdio>
@@ -63,8 +64,7 @@ public:
       mMsg.summary = c.nullSummary();
       mMsg.windowSeconds = c.seconds();
       mMsg.gaps = static_cast<int>(c.gaps().size());
-      const long long k = c.frameIndexAt(state->cursor);
-      const auto* f = k >= 0 ? &c.frames()[static_cast<std::size_t>(k)] : nullptr;
+      const auto* f = c.frameAt(state->cursor);
       mMsg.lagSamples = f ? f->lagSamples : 0;
       mMsg.correlation = f ? f->correlation : 0.f;
       mMsg.sampleRate = static_cast<float>(c.sampleRate());
@@ -77,7 +77,7 @@ public:
 
   void Draw(IGraphics& g) override
   {
-    const IText label(13.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near, EVAlign::Middle);
+    const IText label(13.f, toIColor(palette::gridLabel), kFont, EAlign::Near, EVAlign::Middle);
     const auto& s = mMsg.summary;
     const bool valid = s.valid && mMsg.refPresent;
     char buf[96];
@@ -117,9 +117,7 @@ public:
     if (valid)
     {
       std::snprintf(buf, sizeof(buf), "Level %+.2f dB", s.energyShareDb);
-      segment(buf, s.energyShareDb >= kSummaryOffsetWarnDb    ? palette::historyLouder
-                   : s.energyShareDb <= -kSummaryOffsetWarnDb ? palette::historyQuieter
-                                                              : palette::gridLabel);
+      segment(buf, detail::signedColour(s.energyShareDb, kSummaryOffsetWarnDb));
     }
     else
       segment("Level --");
@@ -132,17 +130,14 @@ public:
     if (valid && s.fitValid)
     {
       std::snprintf(buf, sizeof(buf), "Fit %+.1f dB", s.stemFitDb);
-      segment(buf, s.stemFitDb >= kSummaryFitWarnDb    ? palette::historyLouder
-                   : s.stemFitDb <= -kSummaryFitWarnDb ? palette::historyQuieter
-                                                       : palette::gridLabel);
+      segment(buf, detail::signedColour(s.stemFitDb, kSummaryFitWarnDb));
     }
     else
       segment("Fit --");
 
     if (valid)
     {
-      const double ms = mMsg.sampleRate > 0.f ? 1000.0 * mMsg.lagSamples / mMsg.sampleRate : 0.0;
-      std::snprintf(buf, sizeof(buf), "Timing %+d smp (%+.2f ms)", mMsg.lagSamples, ms);
+      std::snprintf(buf, sizeof(buf), "Timing %+d smp (%+.2f ms)", mMsg.lagSamples, detail::lagMs(mMsg.lagSamples, mMsg.sampleRate));
       segment(buf, mMsg.lagSamples != 0 ? palette::historyLouder : palette::gridLabel);
       const bool inverted = mMsg.correlation < 0.f;
       segment(inverted ? "Polarity INVERTED" : "Polarity normal", inverted ? palette::historyLouder : palette::gridLabel);

@@ -147,6 +147,8 @@ TEST_CASE ("Capture positions: frames, onsets and stepping", "[capture]")
     CHECK (std::llabs (c.frameCentre (static_cast<std::size_t> (k)) - 44100) <= static_cast<long long> (c.hopSize() / 2));
     CHECK (c.frameIndexAt (-100000) == 0);
     CHECK (c.frameIndexAt (100000000) == static_cast<long long> (c.frames().size()) - 1);
+    CHECK (c.frameAt (44100) == &c.frames()[static_cast<std::size_t> (k)]);
+    CHECK (c.frameAt (100000000) == &c.frames().back());
 
     // Onsets: within a block of the hit times.
     for (std::size_t i = 0; i < 3; ++i)
@@ -188,11 +190,35 @@ TEST_CASE ("An empty capture is harmless", "[capture]")
     CHECK (c.numSamples() == 0);
     CHECK (c.frames().empty());
     CHECK (c.frameIndexAt (0) == -1);
+    CHECK (c.frameAt (0) == nullptr);
+    CHECK (c.refPresentAt (0));
     CHECK (c.onsetIndexAt (0) == -1);
     CHECK (c.nextOnset (0) == -1);
     CHECK_FALSE (c.songTimeAt (0).has_value());
     CHECK (c.gaps().empty());
     CHECK (c.skippedSeconds() == 0.0);
+}
+
+TEST_CASE ("Capture records where the reference was connected", "[capture]")
+{
+    CaptureRing ring;
+    ring.prepare (kSampleRate, 10.0);
+    const std::vector<float> silence (kCapturePacketSize, 0.0f);
+    for (int p = 0; p < 4; ++p)
+    {
+        CapturePacketInfo info;
+        info.refPresent = p != 2; // the sidechain was disconnected for packet 2
+        ring.push (silence.data(), silence.data(), info);
+    }
+    const CaptureAnalysis c (ring.snapshot());
+    CHECK (c.refPresentAt (0));
+    CHECK (c.refPresentAt (2 * kCapturePacketSize - 1));
+    CHECK_FALSE (c.refPresentAt (2 * kCapturePacketSize));
+    CHECK_FALSE (c.refPresentAt (3 * kCapturePacketSize - 1));
+    CHECK (c.refPresentAt (3 * kCapturePacketSize));
+    // Outside the capture: the nearest packet.
+    CHECK (c.refPresentAt (-5));
+    CHECK (c.refPresentAt (100 * kCapturePacketSize));
 }
 
 TEST_CASE ("Capture gaps: dropped packets are marked where the audio skips", "[capture][gaps]")

@@ -11,7 +11,7 @@
 
 #include "dsp/analysis/TransientAnalyzer.h"
 #include "ui/CaptureView.h"
-#include "ui/SpectrumControls.h"
+#include "ui/DrawHelpers.h"
 
 #include <algorithm>
 #include <array>
@@ -143,10 +143,7 @@ public:
 
   void SetCaptureView(const CaptureViewState* state) override
   {
-    if (state != nullptr && state->capture != nullptr)
-      mCaptureState = *state;
-    else
-      mCaptureState = CaptureViewState {};
+    mCaptureState = captureStateOrLive(state);
     mCapture = mCaptureState.capture.get();
     SetDirty(false);
   }
@@ -175,9 +172,10 @@ public:
   void Draw(IGraphics& g) override
   {
     g.FillRect(toIColor(palette::background), mRECT);
-    const IRECT info = mRECT.GetFromTop(18.f).GetReducedFromLeft(34.f).GetReducedFromRight(4.f);
-    const IRECT markers = mRECT.GetFromTop(40.f).GetReducedFromTop(18.f).GetReducedFromLeft(34.f).GetReducedFromRight(4.f);
-    mPlot = mRECT.GetReducedFromTop(42.f).GetReducedFromLeft(34.f).GetReducedFromBottom(18.f).GetReducedFromRight(4.f);
+    const IRECT top = mRECT.GetReducedFromLeft(detail::kAxisGutter).GetReducedFromRight(detail::kRightMargin);
+    const IRECT info = top.GetFromTop(18.f);
+    const IRECT markers = top.GetFromTop(40.f).GetReducedFromTop(18.f);
+    mPlot = detail::plotRect(mRECT, 42.f);
 
     // The window: which blocks are shown, and where they come from.
     double blockSeconds = mBlockSeconds;
@@ -218,7 +216,7 @@ public:
       stemsPeak = std::max(stemsPeak, mColStems[static_cast<std::size_t>(c)]);
     }
 
-    const bool refPresent = mCapture ? CaptureRefPresent() : mRefPresent;
+    const bool refPresent = mCapture ? mCapture->refPresentAt(mCaptureState.cursor) : mRefPresent;
     const bool side = mCapture ? mCapture->part() == analysis::StereoPart::Side : mSide;
     const char* notice = detail::referenceNotice(refPresent, refPeak, stemsPeak, side);
     const auto x = [&](std::size_t i) { return mPlot.L + mPlot.W() * static_cast<float>(i) / static_cast<float>(points - 1); };
@@ -241,7 +239,7 @@ public:
     if (mCapture)
     {
       const float xc = BlockX(static_cast<double>(mCaptureState.cursor) / static_cast<double>(mCapture->blockSize()));
-      g.DrawLine(COLOR_WHITE, xc, mPlot.T, xc, mPlot.B, nullptr, 1.f);
+      detail::drawCursorLine(g, xc, mPlot.T, mPlot.B, 1.f);
     }
     detail::drawNotice(g, mPlot, notice);
   }
@@ -265,16 +263,6 @@ private:
     return true;
   }
 
-  bool CaptureRefPresent() const
-  {
-    const auto& packets = mCapture->snapshot().packets;
-    if (packets.empty())
-      return true;
-    const auto p = std::clamp<long long>(mCaptureState.cursor / static_cast<long long>(analysis::kCapturePacketSize), 0,
-                                         static_cast<long long>(packets.size()) - 1);
-    return packets[static_cast<std::size_t>(p)].refPresent;
-  }
-
   float BlockX(double block) const
   {
     return mPlot.L + mPlot.W() * static_cast<float>((block - static_cast<double>(mFirstBlock)) / static_cast<double>(mWindowBlocks));
@@ -283,15 +271,10 @@ private:
   void DrawGrid(IGraphics& g, const IRECT& plot, double spanSeconds)
   {
     const IColor gridColor = toIColor(palette::grid);
-    const IText dbText = detail::labelText(EAlign::Far, EVAlign::Middle);
+    detail::drawValueAxis(g, plot, mRECT.L, kTopDb, kBottomDb, 12.f, [&](float db) { return plot.T + plot.H() * (kTopDb - db) / (kTopDb - kBottomDb); },
+                          false, false);
+
     char buf[24];
-    for (float db = kTopDb; db >= kBottomDb; db -= 12.f)
-    {
-      const float yp = plot.T + plot.H() * (kTopDb - db) / (kTopDb - kBottomDb);
-      g.DrawLine(gridColor, plot.L, yp, plot.R, yp);
-      std::snprintf(buf, sizeof(buf), "%.0f", db);
-      g.DrawText(dbText, buf, IRECT(mRECT.L, yp - 7.f, plot.L - 5.f, yp + 7.f));
-    }
 
     for (int s = 0; s <= 4; s++)
     {
@@ -319,10 +302,7 @@ private:
     {
       // What the markers mean is in docs/manual.md, not on screen.
       mZoomInRect = mZoomOutRect = IRECT();
-      using Item = detail::LegendItem;
-      detail::drawLegend(g, area,
-                         {Item{Item::Kind::Fill, palette::referenceFill, detail::kLegendReference, palette::referenceLine},
-                          Item{Item::Kind::Line, palette::stemsLine, detail::kLegendStems}});
+      detail::drawInputsLegend(g, area);
       return;
     }
 
@@ -470,18 +450,15 @@ public:
 
   void SetCaptureView(const CaptureViewState* state) override
   {
-    if (state != nullptr && state->capture != nullptr)
-      mCaptureState = *state;
-    else
-      mCaptureState = CaptureViewState {};
+    mCaptureState = captureStateOrLive(state);
     SetDirty(false);
   }
 
   void Draw(IGraphics& g) override
   {
     g.FillRect(toIColor(palette::background), mRECT);
-    const IRECT legend = mRECT.GetFromRight(58.f).GetReducedFromBottom(18.f).GetReducedFromTop(4.f);
-    const IRECT strip = mRECT.GetReducedFromLeft(34.f).GetReducedFromRight(62.f).GetReducedFromBottom(18.f).GetReducedFromTop(4.f);
+    const IRECT legend = detail::stripLegendRect(mRECT);
+    const IRECT strip = detail::stripRect(mRECT);
     const float mid = strip.MH();
     const auto* capture = mCaptureState.capture.get();
 
@@ -528,8 +505,7 @@ public:
       for (std::size_t i = 0; i < capture->onsets().size(); i++)
         drawOnset(static_cast<double>(capture->onsetSample(i)) / fs - rightEdge, capture->onsets()[i],
                   static_cast<int>(i) == mCaptureState.selectedOnset);
-      const float xc = strip.MW();
-      g.DrawLine(COLOR_WHITE, xc, strip.T, xc, strip.B, nullptr, 1.f);
+      detail::drawCursorLine(g, strip.MW(), strip.T, strip.B, 1.f);
     }
     else
     {
@@ -539,7 +515,7 @@ public:
       });
     }
 
-    const IText text(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near, EVAlign::Middle);
+    const IText text = detail::labelText(EAlign::Near, EVAlign::Middle);
     g.DrawText(text, "sharper", legend.GetFromTop(14.f));
     g.DrawText(text, "softer", legend.GetFromBottom(14.f));
     g.FillCircle(toIColor(palette::historyResidual), legend.L + 4.f, legend.MH(), 2.5f);

@@ -11,12 +11,14 @@
 //   DeltaHistoryControl    - the delta over the last few seconds, time x log frequency.
 //
 // Both are fed DisplayFrames from SANE::OnIdle via SendControlMsgFromDelegate and are linked to
-// kParamDeltaMode (read-only) so they follow the Level / Residual / Fit switch.
+// kParamDeltaMode (read-only) so they follow the Level / Residual / Fit switch. FrameViewBase is the
+// live/capture plumbing shared with the phase view.
 
 #include "IControl.h"
 #include "dsp/analysis/SpectrumAnalyzer.h"
 #include "ui/CaptureView.h"
 #include "ui/ColorMaps.h"
+#include "ui/DrawHelpers.h"
 #include "ui/SpectrumGeometry.h"
 
 #ifdef IGRAPHICS_NANOVG
@@ -24,22 +26,19 @@
 #endif
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <initializer_list>
 #include <vector>
 
 namespace sane::ui
 {
-using namespace iplug;
-using namespace iplug::igraphics;
-
 /** Message tag for a sane::analysis::DisplayFrame sent to these controls. */
 inline constexpr int kMsgTagDisplayFrame = 1;
 
-inline IColor toIColor(Rgba c) { return IColor(c.a, c.r, c.g, c.b); }
+/** What the Spectrum view and its history show: kParamDeltaMode, in the same order. */
+enum class DeltaView { Level, Residual, Fit };
+inline constexpr int kNumDeltaViews = 3;
 
 namespace detail
 {
@@ -54,145 +53,16 @@ inline bool readFrame(int msgTag, int dataSize, const void* pData, DisplayFrame&
   return true;
 }
 
-/** Horizontal position (0..1) of frequency `hz` on the display's log axis. */
-inline float logFreqPos(double hz)
+/** kParamDeltaMode from a linked control's normalised value (an enum parameter steps by 1 / (n - 1)). */
+inline DeltaView deltaView(double normalised)
 {
-  return static_cast<float>(std::log(hz / analysis::kSpectrumMinHz) / std::log(analysis::kSpectrumMaxHz / analysis::kSpectrumMinHz));
+  return static_cast<DeltaView>(std::clamp(static_cast<int>(std::lround(normalised * (kNumDeltaViews - 1))), 0, kNumDeltaViews - 1));
 }
 
-inline const char* freqLabel(double hz, char* buf, std::size_t size)
+/** True where both inputs are below the delta gate at display point `i`. */
+inline bool bothSilent(const DisplayFrame& f, std::size_t i)
 {
-  if (hz >= 1000.0)
-    std::snprintf(buf, size, "%gk", hz / 1000.0);
-  else
-    std::snprintf(buf, size, "%g", hz);
-  return buf;
-}
-
-inline constexpr double kGridFreqs[] = {20., 50., 100., 200., 500., 1000., 2000., 5000., 10000., 20000.};
-
-inline IText labelText(EAlign align, EVAlign valign) { return IText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", align, valign); }
-
-/** Vertical log-frequency grid lines across `plot`, labelled below it (down to `labelBottom`). */
-inline void drawFreqGrid(IGraphics& g, const IRECT& plot, float labelBottom)
-{
-  const IColor gridColor = toIColor(palette::grid);
-  const IText hzText = labelText(EAlign::Center, EVAlign::Top);
-  char buf[16];
-  for (double hz : kGridFreqs)
-  {
-    const float xp = plot.L + plot.W() * logFreqPos(hz);
-    g.DrawLine(gridColor, xp, plot.T, xp, plot.B);
-    g.DrawText(hzText, freqLabel(hz, buf, sizeof(buf)), IRECT(xp - 20.f, plot.B + 3.f, xp + 20.f, labelBottom));
-  }
-}
-
-/** Fills between a stems curve and a reference curve: red where the stems are louder, blue where
-    quieter. Each colour is one path of the polygons from ui::forEachBandPolygon (tested there).
-    x(i): position of point i. stems(i), ref(i): levels in dB. y(dB): vertical position. */
-template <typename X, typename S, typename R, typename Y>
-void fillDeltaBand(IGraphics& g, std::size_t count, X x, S stems, R ref, Y y)
-{
-  for (const bool louder : {true, false})
-  {
-    bool any = false;
-    g.PathClear();
-    ui::forEachBandPolygon(count, x, stems, ref, y, louder, [&](const ui::BandPoint* p, int n) {
-      g.PathMoveTo(p[0].x, p[0].y);
-      for (int k = 1; k < n; k++)
-        g.PathLineTo(p[k].x, p[k].y);
-      g.PathClose();
-      any = true;
-    });
-    if (any)
-      g.PathFill(toIColor(louder ? palette::bandLouder : palette::bandQuieter));
-  }
-}
-
-/** Fills under a curve down to `bottom`. */
-template <typename X, typename V, typename Y>
-void fillUnder(IGraphics& g, std::size_t count, float bottom, X x, V value, Y y, Rgba color)
-{
-  g.PathClear();
-  g.PathMoveTo(x(0), bottom);
-  for (std::size_t i = 0; i < count; i++)
-    g.PathLineTo(x(i), y(value(i)));
-  g.PathLineTo(x(count - 1), bottom);
-  g.PathClose();
-  g.PathFill(toIColor(color));
-}
-
-template <typename X, typename V, typename Y>
-void strokeCurve(IGraphics& g, std::size_t count, X x, V value, Y y, Rgba color, float thickness)
-{
-  g.PathClear();
-  g.PathMoveTo(x(0), y(value(0)));
-  for (std::size_t i = 1; i < count; i++)
-    g.PathLineTo(x(i), y(value(i)));
-  g.PathStroke(toIColor(color), thickness, IStrokeOptions());
-}
-
-/** Legend labels for the two inputs: what each signal should be, and where SANE receives it. They
-    match the bus names SANE gives the host (SANE::GetBusName), so they read the same in any DAW. */
-inline constexpr const char* kLegendReference = "Reference (sidechain)";
-inline constexpr const char* kLegendStems = "Stems (main input)";
-
-/** What the Spectrum view and its history show: kParamDeltaMode, read from a linked control's normalised value. */
-enum class DeltaView { Level, Residual, Fit };
-inline DeltaView deltaView(double normalised) { return normalised < 0.25 ? DeltaView::Level : normalised < 0.75 ? DeltaView::Residual : DeltaView::Fit; }
-
-struct LegendItem
-{
-  enum class Kind { Fill, Line };
-  Kind kind;
-  Rgba colour;
-  const char* label;
-  Rgba outline{0, 0, 0, 0}; ///< Fill only: drawn around the swatch when not transparent
-};
-
-/** Draws swatch + label items left to right from area.L, vertically centred. Returns the x after the last item. */
-inline float drawLegend(IGraphics& g, const IRECT& area, std::initializer_list<LegendItem> items)
-{
-  const IText text = labelText(EAlign::Near, EVAlign::Middle);
-  float x = area.L;
-  for (const auto& item : items)
-  {
-    const IRECT swatch(x, area.MH() - 4.f, x + 14.f, area.MH() + 4.f);
-    if (item.kind == LegendItem::Kind::Fill)
-    {
-      g.FillRect(toIColor(item.colour), swatch);
-      if (item.outline.a > 0)
-        g.DrawRect(toIColor(item.outline), swatch);
-    }
-    else
-      g.DrawLine(toIColor(item.colour), swatch.L, swatch.MH(), swatch.R, swatch.MH(), nullptr, 2.f);
-    x = swatch.R + 5.f;
-    IRECT measured;
-    const float w = g.MeasureText(text, item.label, measured);
-    g.DrawText(text, item.label, IRECT(x, area.T, x + w + 2.f, area.B));
-    x += w + 16.f;
-  }
-  return x;
-}
-
-/** Why the comparison can't be shown, or nullptr: no sidechain, or a silent reference with live stems. */
-/** The notice a view shows instead of (or over) its data, or nullptr. `side`: the side is analysed. */
-inline const char* referenceNotice(bool refPresent, float refPeakDb, float stemsPeakDb, bool side)
-{
-  if (!refPresent)
-    return "No reference connected: route the reference mix to SANE's sidechain input";
-  const bool refSilent = refPeakDb < analysis::kDeltaGateDb, stemsSilent = stemsPeakDb < analysis::kDeltaGateDb;
-  if (side && refSilent && stemsSilent)
-    return "No side signal: left and right are identical in both inputs (mono)";
-  if (refSilent && !stemsSilent)
-    return side ? "The reference has no side signal (mono)" : "Reference input is silent";
-  return nullptr;
-}
-
-inline const char* referenceNotice(const DisplayFrame& f)
-{
-  return referenceNotice(f.refPresent, *std::max_element(f.refDb.begin(), f.refDb.end()),
-                         *std::max_element(f.stemsDb.begin(), f.stemsDb.end()), f.side);
+  return f.stemsDb[i] < analysis::kDeltaGateDb && f.refDb[i] < analysis::kDeltaGateDb;
 }
 
 /** An empty frame: every level at the floor. */
@@ -205,27 +75,17 @@ inline void clearFrame(DisplayFrame& f)
   f.residualDb.fill(analysis::kSpectrumFloorDb);
   f.refPresent = refPresent;
 }
-
-inline void drawNotice(IGraphics& g, const IRECT& plot, const char* notice)
-{
-  if (notice)
-    g.DrawText(IText(15.f, toIColor(palette::gridLabel), "Roboto-Regular"), notice, plot.GetFromTop(40.f));
-}
 } // namespace detail
 
 // ---------------------------------------------------------------------------------------------
 
-class SpectrumOverlayControl : public IControl, public ICaptureView
+/** A view of one DisplayFrame: the latest live one, or the capture's frame at the cursor. */
+class FrameViewBase : public IControl, public ICaptureView
 {
 public:
-  static constexpr float kTopDb = 6.f;
-  static constexpr float kBottomDb = -96.f;
-  static constexpr float kFitRangeDb = 24.f; ///< fit view: +-this many dB
-
-  SpectrumOverlayControl(const IRECT& bounds, int modeParamIdx)
-  : IControl(bounds, modeParamIdx)
+  explicit FrameViewBase(const IRECT& bounds, int paramIdx = kNoParameter)
+  : IControl(bounds, paramIdx)
   {
-    // Takes the mouse only for the hover readout; clicks do nothing.
     detail::clearFrame(mFrame);
   }
 
@@ -247,12 +107,37 @@ public:
   {
     mCaptureMode = state != nullptr && state->capture != nullptr;
     if (mCaptureMode)
-    {
-      const long long k = state->capture->frameIndexAt(state->cursor);
-      if (k >= 0)
-        mFrame = state->capture->frames()[static_cast<std::size_t>(k)];
-    }
+      if (const auto* f = state->capture->frameAt(state->cursor))
+        mFrame = *f;
     SetDirty(false);
+  }
+
+protected:
+  analysis::DisplayFrame mFrame;
+  bool mCaptureMode = false;
+};
+
+// ---------------------------------------------------------------------------------------------
+
+class SpectrumOverlayControl : public FrameViewBase
+{
+public:
+  static constexpr float kTopDb = 6.f;
+  static constexpr float kBottomDb = -96.f;
+  static constexpr float kFitRangeDb = 24.f; ///< fit view: +-this many dB
+
+private:
+  /** Vertical position of a level (dB) in `plot`. */
+  static auto LevelY(const IRECT& plot)
+  {
+    return [plot](float db) { return spectrumLevelY(db, plot.T, plot.H(), kTopDb, kBottomDb); };
+  }
+
+public:
+  SpectrumOverlayControl(const IRECT& bounds, int modeParamIdx)
+  : FrameViewBase(bounds, modeParamIdx)
+  {
+    // Takes the mouse only for the hover readout; clicks do nothing.
   }
 
   void OnMouseOver(float x, float y, const IMouseMod& mod) override
@@ -275,21 +160,22 @@ public:
     using detail::kSpectrumPoints;
 
     g.FillRect(toIColor(palette::background), mRECT);
-    const IRECT legend = mRECT.GetFromTop(18.f).GetReducedFromLeft(34.f);
+    const IRECT legend = mRECT.GetFromTop(18.f).GetReducedFromLeft(detail::kAxisGutter);
     const IRECT plot = PlotRect();
-    const detail::DeltaView mode = detail::deltaView(GetValue());
-    const bool residualMode = mode == detail::DeltaView::Residual;
+    const DeltaView mode = detail::deltaView(GetValue());
+    const bool residualMode = mode == DeltaView::Residual;
     const auto& f = mFrame;
 
-    if (mode == detail::DeltaView::Fit)
+    if (mode == DeltaView::Fit)
     {
       DrawFitView(g, legend, plot);
       return;
     }
-    DrawGrid(g, plot);
+    detail::drawFreqGrid(g, plot, mRECT.B);
+    detail::drawValueAxis(g, plot, mRECT.L, 0.f, kBottomDb, 12.f, LevelY(plot), false, false);
 
     const auto x = [&](std::size_t i) { return spectrumPointX(i, plot.L, plot.W()); };
-    const auto y = [&](float db) { return spectrumLevelY(db, plot.T, plot.H(), kTopDb, kBottomDb); };
+    const auto y = LevelY(plot);
 
     g.PathClipRegion(plot);
 
@@ -314,12 +200,12 @@ public:
 
     // Red/blue need no key (the colours and the history scale say it); the residual fill does.
     using Item = detail::LegendItem;
-    const Item reference{Item::Kind::Fill, palette::referenceFill, detail::kLegendReference, palette::referenceLine};
-    const Item stemsItem{Item::Kind::Line, palette::stemsLine, detail::kLegendStems};
     if (residualMode)
-      detail::drawLegend(g, legend, {reference, stemsItem, Item{Item::Kind::Fill, palette::residualFill, "Null residual (stems - reference)"}});
+      detail::drawLegend(g, legend, {Item{Item::Kind::Fill, palette::referenceFill, detail::kLegendReference, palette::referenceLine},
+                                     Item{Item::Kind::Line, palette::stemsLine, detail::kLegendStems},
+                                     Item{Item::Kind::Fill, palette::residualFill, "Null residual (stems - reference)"}});
     else
-      detail::drawLegend(g, legend, {reference, stemsItem});
+      detail::drawInputsLegend(g, legend);
 
     const char* notice = detail::referenceNotice(f);
     detail::drawNotice(g, plot, notice);
@@ -328,7 +214,42 @@ public:
   }
 
 private:
-  IRECT PlotRect() const { return mRECT.GetReducedFromLeft(34.f).GetReducedFromBottom(18.f).GetReducedFromTop(22.f).GetReducedFromRight(4.f); }
+  IRECT PlotRect() const { return detail::plotRect(mRECT, 22.f); }
+
+  // Rows of the hover box: a label on the left and, where there is one, a value right-aligned in a
+  // column, so the numbers line up. Rows without a value (the frequency, notices) span the box.
+  struct HoverRows
+  {
+    struct Row
+    {
+      char label[32];
+      char value[32];
+      Rgba colour;
+    };
+    static constexpr int kMaxRows = 5;
+    Row rows[kMaxRows];
+    int n = 0;
+
+    void add(Rgba colour, const char* label, const char* fmt = "", double v = 0.0)
+    {
+      if (n == kMaxRows)
+        return;
+      std::snprintf(rows[n].label, sizeof(rows[n].label), "%s", label);
+      std::snprintf(rows[n].value, sizeof(rows[n].value), fmt, v);
+      rows[n++].colour = colour;
+    }
+  };
+
+  /** Starts the hover readout at display point `i`: the line there, and the frequency row. */
+  static HoverRows BeginHover(IGraphics& g, const IRECT& plot, std::size_t i)
+  {
+    const float xp = spectrumPointX(i, plot.L, plot.W());
+    g.DrawLine(IColor(140, 255, 255, 255), xp, plot.T, xp, plot.B);
+    HoverRows rows;
+    char freq[32];
+    rows.add(palette::gridLabel, FreqText(i, freq, sizeof(freq)));
+    return rows;
+  }
 
   /** Hover readout: a line at the display point under the mouse, a dot on each curve there, and a box
       with that point's frequency and the values drawn at it (the smoothed display values). */
@@ -337,55 +258,35 @@ private:
     const auto& f = mFrame;
     const std::size_t i = spectrumPointAtX(mHoverX, plot.L, plot.W());
     const float xp = spectrumPointX(i, plot.L, plot.W());
-    const auto y = [&](float db) { return spectrumLevelY(db, plot.T, plot.H(), kTopDb, kBottomDb); };
+    const auto y = LevelY(plot);
     const float stems = f.stemsDb[i], ref = f.refDb[i];
-    const bool silent = stems < analysis::kDeltaGateDb && ref < analysis::kDeltaGateDb;
 
-    g.DrawLine(IColor(140, 255, 255, 255), xp, plot.T, xp, plot.B);
+    HoverRows rows = BeginHover(g, plot, i);
     if (f.refPresent)
       g.FillCircle(toIColor(palette::referenceLine), xp, y(ref), 3.f);
     g.FillCircle(toIColor(palette::stemsLine), xp, y(stems), 3.f);
 
-    Row rows[kMaxRows];
-    int n = 0;
-    const auto add = [&](Rgba colour, const char* label, const char* fmt = "", double v = 0.0) {
-      std::snprintf(rows[n].label, sizeof(rows[n].label), "%s", label);
-      std::snprintf(rows[n].value, sizeof(rows[n].value), fmt, v);
-      rows[n++].colour = colour;
-    };
-    char freq[32];
-    add(palette::gridLabel, FreqText(i, freq, sizeof(freq)));
     if (f.refPresent)
-      add(palette::referenceLine, "Reference:", "%.1f dB", ref);
-    add(palette::stemsLine, "Stems:", "%.1f dB", stems);
+      rows.add(palette::referenceLine, "Reference:", "%.1f dB", ref);
+    rows.add(palette::stemsLine, "Stems:", "%.1f dB", stems);
     if (!f.refPresent)
-      add(palette::gridLabel, "No reference");
-    else if (silent)
-      add(palette::gridLabel, "Both silent");
+      rows.add(palette::gridLabel, "No reference");
+    else if (detail::bothSilent(f, i))
+      rows.add(palette::gridLabel, "Both silent");
     else if (residualMode)
-      add(palette::historyResidual, "Residual:", "%.1f dB", analysis::residualRelativeDb(f.residualDb[i], stems, ref));
+      rows.add(palette::historyResidual, "Residual:", "%.1f dB", analysis::residualRelativeDb(f.residualDb[i], stems, ref));
     else
     {
       // Stems minus reference, signed. Anything that rounds to 0.0 shows as an unsigned, gray 0.0
       // (no "-0.0"); otherwise red when the stems are louder, blue when quieter.
       const float d = analysis::levelDeltaDb(stems, ref);
       if (std::fabs(d) < 0.05f)
-        add(palette::gridLabel, "Diff:", "0.0 dB");
+        rows.add(palette::gridLabel, "Diff:", "0.0 dB");
       else
-        add(d > 0.f ? palette::historyLouder : palette::historyQuieter, "Diff:", "%+.1f dB", d);
+        rows.add(detail::signedColour(d, 0.05f), "Diff:", "%+.1f dB", d);
     }
-    DrawReadoutBox(g, plot, xp, rows, n);
+    DrawReadoutBox(g, plot, xp, rows);
   }
-
-  // Rows of the hover box: a label on the left and, where there is one, a value right-aligned in a
-  // column, so the numbers line up. Rows without a value (the frequency, notices) span the box.
-  struct Row
-  {
-    char label[32];
-    char value[32];
-    Rgba colour;
-  };
-  static constexpr int kMaxRows = 5;
 
   static const char* FreqText(std::size_t i, char* buf, std::size_t size)
   {
@@ -398,9 +299,11 @@ private:
   }
 
   /** The hover box beside the line at `xp`, at the top of the plot. */
-  static void DrawReadoutBox(IGraphics& g, const IRECT& plot, float xp, const Row* rows, int n)
+  static void DrawReadoutBox(IGraphics& g, const IRECT& plot, float xp, const HoverRows& hover)
   {
-    const IText text(12.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near, EVAlign::Middle);
+    const auto* rows = hover.rows;
+    const int n = hover.n;
+    const IText text(12.f, toIColor(palette::gridLabel), kFont, EAlign::Near, EVAlign::Middle);
     const float gap = 10.f; // between the label column and the value column
     float labelW = 0.f, valueW = 0.f, spanW = 0.f;
     for (int k = 0; k < n; k++)
@@ -449,7 +352,7 @@ private:
     const auto y = [&](float db) { return plot.T + plot.H() * (kFitRangeDb - std::clamp(db, -kFitRangeDb, kFitRangeDb)) / (2.f * kFitRangeDb); };
     // How much each point counts: nothing where both are silent, faded where the stem is a small part.
     const auto weight = [&](std::size_t i) {
-      if (f.stemsDb[i] < analysis::kDeltaGateDb && f.refDb[i] < analysis::kDeltaGateDb)
+      if (detail::bothSilent(f, i))
         return 0.f;
       return fitVisibility(analysis::levelDeltaDb(f.stemsDb[i], f.refDb[i])) *
              detail::levelVisibility(std::max(f.stemsDb[i], f.refDb[i]));
@@ -457,17 +360,7 @@ private:
 
     // Grid: frequency, and the fit every 12 dB with 0 stronger.
     detail::drawFreqGrid(g, plot, mRECT.B);
-    const IText dbText = detail::labelText(EAlign::Far, EVAlign::Middle);
-    char buf[16];
-    for (float db = kFitRangeDb; db >= -kFitRangeDb; db -= 12.f)
-    {
-      IColor c = toIColor(palette::grid);
-      if (db == 0.f)
-        c.A = std::min(255, c.A * 3);
-      g.DrawLine(c, plot.L, y(db), plot.R, y(db));
-      std::snprintf(buf, sizeof(buf), db == 0.f ? "0" : "%+.0f", db);
-      g.DrawText(dbText, buf, IRECT(mRECT.L, y(db) - 7.f, plot.L - 5.f, y(db) + 7.f));
-    }
+    detail::drawValueAxis(g, plot, mRECT.L, kFitRangeDb, -kFitRangeDb, 12.f, y, true, true);
 
     const char* notice = detail::referenceNotice(f);
     if (!notice)
@@ -518,55 +411,27 @@ private:
     {
       const std::size_t i = spectrumPointAtX(mHoverX, plot.L, plot.W());
       const float xp = spectrumPointX(i, plot.L, plot.W());
-      g.DrawLine(IColor(140, 255, 255, 255), xp, plot.T, xp, plot.B);
-      Row rows[kMaxRows];
-      int n = 0;
-      const auto add = [&](Rgba colour, const char* label, const char* fmt = "", double v = 0.0) {
-        std::snprintf(rows[n].label, sizeof(rows[n].label), "%s", label);
-        std::snprintf(rows[n].value, sizeof(rows[n].value), fmt, v);
-        rows[n++].colour = colour;
-      };
-      char freq[32];
-      add(palette::gridLabel, FreqText(i, freq, sizeof(freq)));
-      if (weight(i) <= 0.f && f.stemsDb[i] < analysis::kDeltaGateDb && f.refDb[i] < analysis::kDeltaGateDb)
-        add(palette::gridLabel, "Both silent");
+      HoverRows rows = BeginHover(g, plot, i);
+      if (detail::bothSilent(f, i))
+        rows.add(palette::gridLabel, "Both silent");
       else
       {
         const float share = analysis::levelDeltaDb(f.stemsDb[i], f.refDb[i]);
-        add(palette::stemsLine, "Level:", "%+.1f dB", share);
+        rows.add(palette::stemsLine, "Level:", "%+.1f dB", share);
         if (fitVisibility(share) <= 0.f)
-          add(palette::gridLabel, "Too small a part to judge");
+          rows.add(palette::gridLabel, "Too small a part to judge");
         else
         {
           const float fit = f.fitDb[i];
-          add(std::fabs(fit) < 0.05f ? palette::gridLabel : fit > 0.f ? palette::historyLouder : palette::historyQuieter, "Fit:",
-              std::fabs(fit) >= analysis::kFitLimitDb ? "%+.0f dB or more" : "%+.1f dB", fit);
+          rows.add(detail::signedColour(fit, 0.05f), "Fit:", std::fabs(fit) >= analysis::kFitLimitDb ? "%+.0f dB or more" : "%+.1f dB", fit);
           g.FillCircle(toIColor(palette::stemsLine), xp, y(fit), 3.f);
         }
       }
-      DrawReadoutBox(g, plot, xp, rows, n);
+      DrawReadoutBox(g, plot, xp, rows);
     }
   }
 
-  void DrawGrid(IGraphics& g, const IRECT& plot)
-  {
-    detail::drawFreqGrid(g, plot, mRECT.B);
-
-    const IColor gridColor = toIColor(palette::grid);
-    const IText dbText = detail::labelText(EAlign::Far, EVAlign::Middle);
-    char buf[16];
-    for (float db = 0.f; db >= kBottomDb; db -= 12.f)
-    {
-      const float yp = spectrumLevelY(db, plot.T, plot.H(), kTopDb, kBottomDb);
-      g.DrawLine(gridColor, plot.L, yp, plot.R, yp);
-      std::snprintf(buf, sizeof(buf), "%.0f", db);
-      g.DrawText(dbText, buf, IRECT(mRECT.L, yp - 7.f, plot.L - 5.f, yp + 7.f));
-    }
-  }
-
-  analysis::DisplayFrame mFrame;
-  bool mCaptureMode = false;
-  bool mHover = false;  // the mouse is over the plot
+  bool mHover = false; // the mouse is over the plot
   float mHoverX = 0.f;
 };
 
@@ -583,12 +448,7 @@ public:
 
   DeltaHistoryControl(const IRECT& bounds, int modeParamIdx)
   : IControl(bounds, modeParamIdx)
-  , mLevelDelta(kColumns * kRows, 0.f)
-  , mResidualRel(kColumns * kRows, analysis::kSpectrumFloorDb)
-  , mLevel(kColumns * kRows, -200.f)
-  , mPhaseDev(kColumns * kRows, 0.f)
-  , mCoherence(kColumns * kRows, 0.f)
-  , mFit(kColumns * kRows, 0.f)
+  , mHistory(kColumns, EmptyFrame())
   , mPixels(kColumns * kRows * 4, 0)
   , mCapturePixels(kColumns * kRows * 4, 0)
   {
@@ -607,49 +467,21 @@ public:
 
   void ClearLive() override
   {
-    std::fill(mLevelDelta.begin(), mLevelDelta.end(), 0.f);
-    std::fill(mResidualRel.begin(), mResidualRel.end(), analysis::kSpectrumFloorDb);
-    std::fill(mLevel.begin(), mLevel.end(), -200.f);
-    std::fill(mPhaseDev.begin(), mPhaseDev.end(), 0.f);
-    std::fill(mCoherence.begin(), mCoherence.end(), 0.f);
-    std::fill(mFit.begin(), mFit.end(), 0.f);
+    std::fill(mHistory.begin(), mHistory.end(), EmptyFrame());
     mWriteCol = 0;
     RecolorAll();
   }
 
   void OnMsgFromDelegate(int msgTag, int dataSize, const void* pData) override
   {
-    analysis::DisplayFrame f;
-    if (!detail::readFrame(msgTag, dataSize, pData, f))
+    const int col = mWriteCol;
+    if (!detail::readFrame(msgTag, dataSize, pData, mHistory[static_cast<std::size_t>(col)]))
       return;
 
+    const auto& f = mHistory[static_cast<std::size_t>(col)];
     if (f.hopSeconds > 0.f)
       mHopSeconds = f.hopSeconds;
 
-    const int col = mWriteCol;
-    for (int r = 0; r < kRows; r++)
-    {
-      const std::size_t p = static_cast<std::size_t>(kRows - 1 - r); // top row = highest frequency
-      const std::size_t idx = Index(col, r);
-      if (f.refPresent)
-      {
-        mLevelDelta[idx] = analysis::levelDeltaDb(f.stemsDb[p], f.refDb[p]);
-        mResidualRel[idx] = analysis::residualRelativeDb(f.residualDb[p], f.stemsDb[p], f.refDb[p]);
-        mLevel[idx] = std::max(f.stemsDb[p], f.refDb[p]);
-        mPhaseDev[idx] = analysis::phaseDeviationDeg(f.phaseDeg[p]);
-        mCoherence[idx] = f.coherence[p];
-        mFit[idx] = f.fitDb[p];
-      }
-      else
-      {
-        mLevelDelta[idx] = 0.f;
-        mResidualRel[idx] = analysis::kSpectrumFloorDb;
-        mLevel[idx] = -200.f;
-        mPhaseDev[idx] = 0.f;
-        mCoherence[idx] = 0.f;
-        mFit[idx] = 0.f;
-      }
-    }
     RecolorColumn(col);
     mWriteCol = (mWriteCol + 1) % kColumns;
     mPixelsDirty = true;
@@ -688,7 +520,7 @@ public:
 
   void SetValueFromDelegate(double value, int valIdx = 0) override
   {
-    const detail::DeltaView was = detail::deltaView(GetValue());
+    const DeltaView was = detail::deltaView(GetValue());
     IControl::SetValueFromDelegate(value, valIdx);
     if (detail::deltaView(GetValue()) != was)
     {
@@ -702,8 +534,7 @@ public:
   {
     g.FillRect(toIColor(palette::background), mRECT);
 
-    const IRECT legend = mRECT.GetFromRight(58.f);
-    const IRECT strip = mRECT.GetReducedFromLeft(34.f).GetReducedFromRight(62.f).GetReducedFromBottom(18.f).GetReducedFromTop(4.f);
+    const IRECT strip = detail::stripRect(mRECT);
 
     auto* vg = static_cast<NVGcontext*>(g.GetDrawContext());
     if (vg && vg != mVG)
@@ -734,7 +565,7 @@ public:
       nvgFill(mVG);
       const float colW = strip.W() / static_cast<float>(kColumns);
       const float xc = strip.L + colW * (static_cast<float>(kColumns / 2) + 0.5f);
-      g.DrawLine(COLOR_WHITE, xc, strip.T, xc, strip.B, nullptr, 1.5f);
+      detail::drawCursorLine(g, xc, strip.T, strip.B, 1.5f);
     }
     else if (mImage > 0)
     {
@@ -759,11 +590,27 @@ public:
     }
 
     DrawAxes(g, strip);
-    DrawLegend(g, legend.GetReducedFromBottom(18.f).GetReducedFromTop(4.f));
+    DrawLegend(g, detail::stripLegendRect(mRECT));
   }
 
 private:
   static std::size_t Index(int col, int row) { return static_cast<std::size_t>(row) * kColumns + static_cast<std::size_t>(col); }
+
+  /** A column with nothing recorded: drawn as background. */
+  static analysis::DisplayFrame EmptyFrame()
+  {
+    analysis::DisplayFrame f;
+    f.refPresent = false;
+    return f;
+  }
+
+  static void WritePixel(std::uint8_t* px, Rgba c)
+  {
+    px[0] = c.r;
+    px[1] = c.g;
+    px[2] = c.b;
+    px[3] = 255;
+  }
 
   enum class Mode { Level, Residual, Phase, Fit };
   Mode CurrentMode() const
@@ -772,42 +619,20 @@ private:
       return Mode::Phase;
     switch (detail::deltaView(GetValue()))
     {
-      case detail::DeltaView::Residual: return Mode::Residual;
-      case detail::DeltaView::Fit: return Mode::Fit;
-      case detail::DeltaView::Level: break;
+      case DeltaView::Residual: return Mode::Residual;
+      case DeltaView::Fit: return Mode::Fit;
+      case DeltaView::Level: break;
     }
     return Mode::Level;
   }
 
-  void RecolorColumn(int col)
-  {
-    const Mode mode = CurrentMode();
-    for (int r = 0; r < kRows; r++)
-    {
-      const std::size_t idx = Index(col, r);
-      Rgba c;
-      switch (mode)
-      {
-        case Mode::Phase: c = phaseColor(mPhaseDev[idx], mCoherence[idx], mLevel[idx]); break;
-        case Mode::Residual: c = residualColor(mResidualRel[idx], mLevel[idx]); break;
-        case Mode::Fit: c = fitColor(mFit[idx], mLevelDelta[idx], mLevel[idx]); break;
-        case Mode::Level: c = deltaColor(mLevelDelta[idx], mLevel[idx]); break;
-      }
-      std::uint8_t* px = &mPixels[idx * 4];
-      px[0] = c.r;
-      px[1] = c.g;
-      px[2] = c.b;
-      px[3] = 255;
-    }
-  }
-
-  /** Colour of display point `p` of a frame in the current mode (used for capture columns). */
-  Rgba FrameCellColor(const analysis::DisplayFrame& f, std::size_t p) const
+  /** Colour of display point `p` of a frame in `mode`: the one place a history cell's colour is decided. */
+  static Rgba CellColor(const analysis::DisplayFrame& f, std::size_t p, Mode mode)
   {
     if (!f.refPresent)
       return palette::background;
     const float level = std::max(f.stemsDb[p], f.refDb[p]);
-    switch (CurrentMode())
+    switch (mode)
     {
       case Mode::Phase: return phaseColor(analysis::phaseDeviationDeg(f.phaseDeg[p]), f.coherence[p], level);
       case Mode::Residual: return residualColor(analysis::residualRelativeDb(f.residualDb[p], f.stemsDb[p], f.refDb[p]), level);
@@ -817,25 +642,27 @@ private:
     return deltaColor(analysis::levelDeltaDb(f.stemsDb[p], f.refDb[p]), level);
   }
 
+  /** Colours one column of `pixels` from `f`; the top row is the highest frequency. */
+  static void ColorColumn(std::vector<std::uint8_t>& pixels, int col, const analysis::DisplayFrame* f, Mode mode)
+  {
+    for (int r = 0; r < kRows; r++)
+      WritePixel(&pixels[Index(col, r) * 4], f ? CellColor(*f, static_cast<std::size_t>(kRows - 1 - r), mode) : palette::background);
+  }
+
+  void RecolorColumn(int col) { ColorColumn(mPixels, col, &mHistory[static_cast<std::size_t>(col)], CurrentMode()); }
+
   void RebuildCapturePixels()
   {
     if (!mCapture)
       return;
+    const Mode mode = CurrentMode();
     const auto& frames = mCapture->frames();
     const long long centre = mCapture->frameIndexAt(mCaptureCursor);
     for (int col = 0; col < kColumns; col++)
     {
       const long long k = centre - kColumns / 2 + col;
       const bool inside = centre >= 0 && k >= 0 && k < static_cast<long long>(frames.size());
-      for (int r = 0; r < kRows; r++)
-      {
-        const Rgba c = inside ? FrameCellColor(frames[static_cast<std::size_t>(k)], static_cast<std::size_t>(kRows - 1 - r)) : palette::background;
-        std::uint8_t* px = &mCapturePixels[Index(col, r) * 4];
-        px[0] = c.r;
-        px[1] = c.g;
-        px[2] = c.b;
-        px[3] = 255;
-      }
+      ColorColumn(mCapturePixels, col, inside ? &frames[static_cast<std::size_t>(k)] : nullptr, mode);
     }
     mCapturePixelsDirty = true;
   }
@@ -850,7 +677,7 @@ private:
 
   void DrawAxes(IGraphics& g, const IRECT& strip)
   {
-    const IText label(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Far, EVAlign::Middle);
+    const IText label = detail::labelText(EAlign::Far, EVAlign::Middle);
     const IColor gridColor = toIColor(palette::grid);
     char buf[16];
     for (double hz : {100., 1000., 10000.})
@@ -865,12 +692,10 @@ private:
       std::snprintf(buf, sizeof(buf), "-%.1f s", span / 2.0);
     else
       std::snprintf(buf, sizeof(buf), "-%.1f s", span);
-    const IText timeText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near, EVAlign::Top);
-    g.DrawText(timeText, buf, IRECT(strip.L, strip.B + 3.f, strip.L + 60.f, mRECT.B));
+    g.DrawText(detail::labelText(EAlign::Near, EVAlign::Top), buf, IRECT(strip.L, strip.B + 3.f, strip.L + 60.f, mRECT.B));
     char right[16];
     std::snprintf(right, sizeof(right), "+%.1f s", span / 2.0);
-    g.DrawText(IText(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Far, EVAlign::Top), mCaptureMode ? right : "now",
-               IRECT(strip.R - 60.f, strip.B + 3.f, strip.R, mRECT.B));
+    g.DrawText(detail::labelText(EAlign::Far, EVAlign::Top), mCaptureMode ? right : "now", IRECT(strip.R - 60.f, strip.B + 3.f, strip.R, mRECT.B));
   }
 
   void DrawLegend(IGraphics& g, const IRECT& area)
@@ -892,7 +717,7 @@ private:
       g.FillRect(toIColor(c), bar.SubRectVertical(steps, i));
     }
 
-    const IText text(11.f, toIColor(palette::gridLabel), "Roboto-Regular", EAlign::Near, EVAlign::Middle);
+    const IText text = detail::labelText(EAlign::Near, EVAlign::Middle);
     const IRECT labels = area.GetReducedFromLeft(16.f);
     const char* top = mode == Mode::Phase ? "90\xC2\xB0+" : mode == Mode::Residual ? "0 dB" : "+12"; // \xC2\xB0 = UTF-8 degree sign
     const char* mid = mode == Mode::Phase ? "45\xC2\xB0" : mode == Mode::Residual ? "null" : "0";
@@ -905,9 +730,9 @@ private:
   int mWriteCol = 0;
   float mHopSeconds = static_cast<float>(analysis::SpectrumAnalyzer::kReferenceFftSize / analysis::SpectrumAnalyzer::kOverlap /
                                          analysis::SpectrumAnalyzer::kReferenceSampleRate);
-  std::vector<float> mLevelDelta, mResidualRel, mLevel, mPhaseDev, mCoherence, mFit; // per cell, row-major (kRows x kColumns)
+  std::vector<analysis::DisplayFrame> mHistory; // one frame per column, a ring written at mWriteCol
   bool mPhaseMode = false;
-  std::vector<std::uint8_t> mPixels;                    // RGBA, same layout
+  std::vector<std::uint8_t> mPixels; // RGBA, row-major (kRows x kColumns), top row = highest frequency
   bool mPixelsDirty = true;
 
   NVGcontext* mVG = nullptr;
@@ -916,7 +741,7 @@ private:
   bool mCaptureMode = false;
   std::shared_ptr<const analysis::CaptureAnalysis> mCapture;
   long long mCaptureCursor = 0;
-  std::vector<std::uint8_t> mCapturePixels; // RGBA, kRows x kColumns, column 0 = oldest frame shown
+  std::vector<std::uint8_t> mCapturePixels; // RGBA, same layout, column 0 = oldest frame shown
   bool mCapturePixelsDirty = true;
   int mCaptureImage = 0;
 };

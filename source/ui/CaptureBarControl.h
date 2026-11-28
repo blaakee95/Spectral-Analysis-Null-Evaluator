@@ -11,7 +11,7 @@
 // the cursor. While live, a drop in the last few seconds replaces the hint with an orange notice. Icons are drawn as shapes, so no special glyphs are needed.
 
 #include "ui/CaptureView.h"
-#include "ui/SpectrumControls.h"
+#include "ui/DrawHelpers.h"
 
 #include <algorithm>
 #include <cmath>
@@ -108,7 +108,7 @@ public:
     mSnapshotSegment = modeSwitch.GetFromRight(modeSwitch.W() / 2.f);
     g.FillRoundRect(toIColor(palette::historyNeutral), modeSwitch, 4.f);
     g.FillRoundRect(IColor(255, 90, 90, 100), mShowSnapshot ? mSnapshotSegment : mLiveSegment, 4.f);
-    const IText segText(13.f, COLOR_WHITE, "Roboto-Regular", EAlign::Center, EVAlign::Middle);
+    const IText segText(13.f, COLOR_WHITE, kFont, EAlign::Center, EVAlign::Middle);
     g.DrawText(segText, "Live", mLiveSegment);
     IText snapText = segText;
     if (!mCapture)
@@ -193,7 +193,7 @@ private:
   {
     g.FillRoundRect(toIColor(palette::historyNeutral), r, 4.f);
     if (label[0])
-      g.DrawText(IText(13.f, COLOR_WHITE, "Roboto-Regular", EAlign::Center, EVAlign::Middle), label, r);
+      g.DrawText(IText(13.f, COLOR_WHITE, kFont, EAlign::Center, EVAlign::Middle), label, r);
   }
 
   void DrawScrubber(IGraphics& g)
@@ -240,8 +240,7 @@ private:
       g.DrawLine(toIColor(palette::historyResidual), xp, s.T, xp, s.B, nullptr, 2.f);
     }
 
-    const float xc = s.L + s.W() * static_cast<float>(static_cast<double>(mCursor) / n);
-    g.DrawLine(COLOR_WHITE, xc, s.T, xc, s.B, nullptr, 2.f);
+    detail::drawCursorLine(g, s.L + s.W() * static_cast<float>(static_cast<double>(mCursor) / n), s.T, s.B, 2.f);
   }
 
   void Seek(float x)
