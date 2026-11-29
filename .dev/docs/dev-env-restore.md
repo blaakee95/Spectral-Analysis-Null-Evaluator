@@ -171,6 +171,7 @@ The headless render checks start REAPER themselves, and would hang on a dialog a
 ```bash
 python scripts/render_check.py "local/test-audio/love-come-down/Love Come Down.rpp" --reaper "C:/.DEV/REAPER/reaper.exe" --timeout 180
 python scripts/render_check.py "local/test-audio/hangar-18/Hangar 18.rpp" --reaper "C:/.DEV/REAPER/reaper.exe" --timeout 180
+python scripts/render_check.py "local/test-audio/hangar-18-48k/Hangar 18 48k.rpp" --reaper "C:/.DEV/REAPER/reaper.exe" --timeout 180
 ```
 
 Each render takes 5–20 s, so a 180 s timeout per render is generous. The default of 900 s would make an agent wait 15 minutes to find out a dialog is open.
@@ -188,7 +189,7 @@ The environment is rebuilt when:
 - [ ] The three Mesa DLLs are next to `reaper.exe` (step 8)
 - [ ] The restore printed both the songs and REAPER's settings (step 9)
 - [ ] SANE loads in REAPER and its editor draws (step 10)
-- [ ] Both render checks print `RESULT: PASS` (step 11)
+- [ ] All three render checks print `RESULT: PASS` (step 11)
 
 Take a checkpoint (e.g. `sane-dev-ready`).
 
