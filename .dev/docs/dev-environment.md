@@ -297,7 +297,7 @@ Run it after changes to the plugin class (`source/SANE.*`), its parameters, buse
 
 ### macOS builds (GitHub Actions)
 
-The VM can't build for macOS, so `.github/workflows/mac-build.yml` does it on a GitHub-hosted Mac (`macos-14`). It runs the unit tests (the `tests` preset), builds the `mac-ship` preset (Ninja, Release, universal arm64 + x86_64, macOS 10.15 and up, no test hooks, with symbols), packages with `make_release.py` (ad-hoc signing, dSYMs, the Mac read-me), and validates the Audio Unit with `auval -strict -v aufx Sane BE95`, the check Logic runs on new plug-ins. The zip and the symbols are the run's artifacts.
+The VM can't build for macOS, so `.github/workflows/mac-build.yml` does it on a GitHub-hosted Mac (`macos-15`). It runs the unit tests (the `tests` preset), builds the `mac-ship` preset (Ninja, Release, universal arm64 + x86_64, macOS 10.15 and up, no test hooks, with symbols), packages with `make_release.py` (ad-hoc signing, dSYMs, the Mac read-me), and validates the Audio Unit with `auval -strict -v aufx Sane BE95`, the check Logic runs on new plug-ins. The zip and the symbols are the run's artifacts.
 
 It runs by hand (*Actions > Mac build > Run workflow*), on pushes to branches named `mac-*`, and for every `beta-v*` tag. The repo is private, so runs use the account's Actions minutes, and Mac minutes count ten times. The Info.plists are templates (`resources/SANE-*-Info.plist.in`), configured by `CMakeLists.txt` so their versions follow `project()`.
 
