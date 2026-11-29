@@ -182,7 +182,7 @@ Checking all the stems together tells you whether they add back up to the mix. C
 
 Live views move fast. SANE always remembers the last 30 seconds, even with its window closed, so you can freeze them and look closely. You can press **Capture** right after opening SANE's window: whatever played in the last 30 seconds is already there.
 
-SANE holds one snapshot at a time, and the two buttons show whether it's holding one: **Capture** is lit when there's no snapshot, **Trash** is lit when there is.
+SANE holds one snapshot at a time, and the two buttons show whether it's holding one. The one you can use has a red icon: the dot on **Capture** when there's no snapshot, the bin on **Trash** when there is. The other is dimmed.
 
 **Controls:**
 

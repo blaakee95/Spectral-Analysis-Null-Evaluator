@@ -128,14 +128,14 @@ public:
       snapText.mFGColor = IColor(255, 110, 110, 118); // nothing to show yet
     g.DrawText(snapText, "Snapshot", mSnapshotSegment);
 
-    // Capture, and Trash beside it: whichever works is lit, the other dimmed.
+    // Capture, and Trash beside it: whichever works has a red icon, the other is dimmed.
     mCaptureButton = next(100.f);
     DrawButton(g, mCaptureButton, mAnalyzing ? "Analyzing..." : "      Capture", mButtons.capture || mAnalyzing);
     if (!mAnalyzing)
-      g.FillCircle(mButtons.capture ? IColor(255, 230, 60, 60) : kDimmed, mCaptureButton.L + 16.f, mCaptureButton.MH(), 5.f);
+      g.FillCircle(mButtons.capture ? kLitRed : kDimmed, mCaptureButton.L + 16.f, mCaptureButton.MH(), 5.f);
     mTrashButton = next(34.f);
     DrawButton(g, mTrashButton, "", mButtons.trash);
-    DrawTrashIcon(g, mTrashButton, mButtons.trash ? COLOR_WHITE : kDimmed);
+    DrawTrashIcon(g, mTrashButton, mButtons.trash ? kLitRed : kDimmed);
 
     if (!mShowSnapshot)
     {
@@ -198,6 +198,7 @@ public:
 
 private:
   static inline const IColor kDimmed{255, 110, 110, 118}; // a button that doesn't work right now
+  static inline const IColor kLitRed{255, 230, 60, 60};   // the icon of whichever of Capture and Trash works
 
   void DrawButton(IGraphics& g, const IRECT& r, const char* label, bool enabled = true)
   {
