@@ -36,7 +36,7 @@ Every build that leaves the VM, beta builds included.
 - [ ] `python scripts/make_release.py --feedback "<where testers send reports>"` prints `RESULT: PASS`. It builds the `vs-ship` preset (Release, `SANE_TEST_HOOKS=OFF`, not deployed over the dev build), checks that the version in `config.h` matches `CMakeLists.txt` and that the binary has no test hook, and writes `local/release/SANE-<version>-<label>-win64.zip`: the bundle without its `.pdb`, a read-me with install steps and the feedback line, the manual, `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 - [ ] `python scripts/plugin_check.py --plugin build/vs-ship/out/SANE.vst3` prints `RESULT: PASS`: the validators on the exact binary that ships.
 - [ ] `THIRD_PARTY_NOTICES.md` covers everything in the build.
-- [ ] Keep `build/vs-ship/out/SANE.vst3/Contents/x86_64-win/SANE.pdb` from that build (outside the repo), so a tester's crash can be matched to source. Tag the commit (`git tag beta-v<n>`, as `beta-v1`).
+- [ ] Keep `build/vs-ship/out/SANE.vst3/Contents/x86_64-win/SANE.pdb` from that build (outside the repo), so a tester's crash can be matched to source. Tag the commit with the version it ships: `git tag -a beta-v<version>` (`beta-v0.1.0`, `beta-v0.1.1`, …), matching `PLUG_VERSION_STR` and the label in the editor, then `git push origin beta-v<version>`. (`beta-v1` is an older tag, from before this scheme.)
 
 ## Before the first beta
 
