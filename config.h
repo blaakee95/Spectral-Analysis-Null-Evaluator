@@ -6,8 +6,8 @@
 
 #define PLUG_NAME "SANE"
 #define PLUG_MFR "blaakee95"
-#define PLUG_VERSION_HEX 0x00000100
-#define PLUG_VERSION_STR "0.1.0"
+#define PLUG_VERSION_HEX 0x00000101
+#define PLUG_VERSION_STR "0.1.1"
 // Shown after the version in the editor's header ("v0.1.0 beta"). Builds are told apart by the version:
 // bump the patch here and in CMakeLists.txt for every build that leaves the VM. "" for a final release.
 #define SANE_BUILD_LABEL "beta"

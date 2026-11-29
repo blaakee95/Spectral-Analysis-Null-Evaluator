@@ -2,7 +2,7 @@
 
 An open-source (MIT) VST3 plugin for Windows that checks stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they? SANE measures; it doesn't change the audio.
 
-**Status: beta** (tag `beta-v0.1.0`). The plugin passes its main input through unchanged (only NaN/Inf samples are silenced) and compares the stems against the reference in three views, each with a history strip:
+**Status: beta** (tag `beta-v0.1.1`). The plugin passes its main input through unchanged (only NaN/Inf samples are silenced) and compares the stems against the reference in three views, each with a history strip:
 
 - **Spectrum:** red where the stems are louder, blue where they're quieter, with switches to the null residual and the stem fit.
 - **Phase:** phase and coherence by frequency, plus the timing offset and polarity.

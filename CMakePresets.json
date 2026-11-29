@@ -24,8 +24,12 @@
     {
       "name": "vs-ship",
       "inherits": "vs",
-      "displayName": "Windows: the build that ships (no test hooks, not deployed over the dev build)",
+      "displayName": "Windows: the build that ships (no test hooks, not deployed over the dev build, with a .pdb)",
       "cacheVariables": {
+        "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG /Zi",
+        "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG /Zi",
+        "CMAKE_MODULE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO /DEBUG /OPT:REF /OPT:ICF",
+        "CMAKE_SHARED_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO /DEBUG /OPT:REF /OPT:ICF",
         "SANE_TEST_HOOKS": "OFF",
         "IPLUG_DEPLOY_PLUGINS": "OFF",
         "SANE_BUILD_TESTS": "OFF",

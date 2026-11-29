@@ -2,13 +2,16 @@
 """Build the SANE that ships and zip it for testers.
 
 Builds the `vs-ship` preset (Release, no test hooks, not deployed over the dev build in the user's
-VST3 folder), checks the build is fit to hand out, and writes
+VST3 folder, with debug symbols), checks the build is fit to hand out, and writes
 local/release/SANE-<version>-<label>-win64.zip holding:
 
   SANE.vst3/              the plugin bundle, without its .pdb
   Read me first.txt       install steps and where to send feedback
   SANE manual.md          docs/manual.md
   LICENSE, THIRD_PARTY_NOTICES.md
+
+and, beside it, SANE-<version>-<label>-win64.pdb: the debug symbols, which turn a tester's crash
+report into lines of code. They only match this exact build. Keep them, don't hand them out.
 
 Checks before zipping (any failure: no zip):
   - config.h's PLUG_VERSION_STR and PLUG_VERSION_HEX match project(SANE VERSION ...) in CMakeLists.txt
@@ -28,6 +31,7 @@ Exit code 0 on success, 1 if a check fails, 2 on a setup error. Standard library
 import argparse
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -126,8 +130,11 @@ def main():
     binary = SHIP_BUNDLE / "Contents" / "x86_64-win" / "SANE.vst3"
     if not binary.exists():
         fail_setup(f"{binary.relative_to(REPO)} not found; run without --no-build")
+    pdb = binary.with_suffix(".pdb")
     check(b"SANE_TAP_DUMP" not in binary.read_bytes(),
           "the binary contains the test hook (SANE_TAP_DUMP): build the vs-ship preset", problems)
+    check(pdb.exists() and pdb.stat().st_mtime >= binary.stat().st_mtime - 60,
+          f"no debug symbols from this build ({pdb.relative_to(REPO)}): build the vs-ship preset", problems)
     if problems:
         for p in problems:
             print(f"FAIL: {p}")
@@ -137,6 +144,7 @@ def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^A-Za-z0-9]+", "", label)
     zip_path = OUT_DIR / f"SANE-{version}-{slug}-win64.zip"
+    pdb_path = zip_path.with_suffix(".pdb")
     readme = README.format(version=version, label=label, feedback=args.feedback.strip())
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(SHIP_BUNDLE.rglob("*")):
@@ -148,9 +156,12 @@ def main():
         z.write(REPO / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md")
         names = z.namelist()
 
+    shutil.copy2(pdb, pdb_path)
+
     for n in names:
         print(f"  {n}")
     print(f"wrote {zip_path.relative_to(REPO)}")
+    print(f"wrote {pdb_path.relative_to(REPO)} (keep it with the zip; not for testers)")
     print("RESULT: PASS")
     return 0
 
