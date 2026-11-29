@@ -324,7 +324,7 @@ The rules are simple:
 
 A plugin can't pause the DAW (VST3, AU and AAX have no way to), so SANE deliberately ignores the transport for everything except the song-time readout, which works the same in every host.
 
-A snapshot is analysed in one deterministic pass, so the same audio always gives the same picture. Snapshots are kept in memory only, and closing the plugin discards one. Analysing 30 s takes about 0.4 s at 44.1 kHz in a Release build but about 9 s in a Debug build, so use Release for real listening. Song times come from the host's transport, and read as "capture 0:12.400" for audio recorded while it was stopped. Keyboard shortcuts aren't used: REAPER only forwards keys to plugin windows when *Send all keyboard input to plug-in* is on, so everything works through the buttons.
+A snapshot is analysed in one deterministic pass, so the same audio always gives the same picture. Snapshots are kept in memory only, and closing the plugin discards one. Analysing 30 s takes about 0.4 s at 44.1 kHz in a Release build but about 9 s in a Debug build, so use Release for real listening. Song times come from the host's transport, and read as "capture 0:12.400" for audio recorded while it was stopped. The only keyboard shortcuts are A and D (Shift: five) to step through a snapshot, and every action also has a button: REAPER only forwards keys to plugin windows when *Send all keyboard input to plug-in* is on, and other hosts keep letter keys for themselves.
 
 ### Render, don't just listen
 

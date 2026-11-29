@@ -85,6 +85,9 @@ SANE::SANE(const InstanceInfo& info)
 
     pGraphics->AttachControl(new ITextControl(header.GetFromLeft(70.f), "SANE",
                                               IText(22.f, toIColor(palette::gridLabel), kFont, EAlign::Near)));
+    // Version and build label at the far right, so a screenshot says which build it came from.
+    pGraphics->AttachControl(new ITextControl(header.GetFromRight(140.f), "v" PLUG_VERSION_STR " " SANE_BUILD_LABEL,
+                                              IText(12.f, toIColor(palette::gridLabel), kFont, EAlign::Far)));
 
     const IVStyle tabStyle = DEFAULT_STYLE.WithShowLabel(false)
                                .WithDrawShadows(false)

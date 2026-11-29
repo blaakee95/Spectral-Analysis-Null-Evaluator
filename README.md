@@ -40,6 +40,7 @@ scripts/              render_check.py: headless REAPER render checks; plugin_che
                       make_calibration_project.py: synthetic REAPER project with known answers;
                       onset_check.py: scores hit detection against an isolated drum stem;
                       backup_test_audio.py: zip/restore the test songs;
+                      make_release.py: build the shipped plugin (no test hooks) and zip it for testers;
                       sane_common.py / sane_audio.py: helpers the scripts share (finding sane_analyze; WAV I/O)
 external/iPlug2/      iPlug2 framework (git submodule, pinned)
 docs/                 user-facing: manual.md (setup, reading the views)
@@ -75,6 +76,8 @@ cd external/iPlug2/Dependencies/IPlug && ./download-vst3-sdk.sh v3.8.1_build_84 
 cmake --preset vs
 cmake --build --preset vs-release --target SANE-vst3
 ```
+
+That development build includes test hooks. The build handed to anyone else comes from `python scripts/make_release.py`, which uses the `vs-ship` preset; see [.dev/docs/release-checklist.md](.dev/docs/release-checklist.md).
 
 Plugin development happens in an isolated Hyper-V VM. See [.dev/docs/dev-environment.md](.dev/docs/dev-environment.md) for the setup, the build/debug workflow and DAW testing, and [.dev/docs/dev-env-restore.md](.dev/docs/dev-env-restore.md) to rebuild the environment from scratch.
 

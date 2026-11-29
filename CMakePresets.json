@@ -20,12 +20,24 @@
       "architecture": "x64",
       "cacheVariables": { "SANE_BUILD_PLUGIN": "ON" },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "vs-ship",
+      "inherits": "vs",
+      "displayName": "Windows: the build that ships (no test hooks, not deployed over the dev build)",
+      "cacheVariables": {
+        "SANE_TEST_HOOKS": "OFF",
+        "IPLUG_DEPLOY_PLUGINS": "OFF",
+        "SANE_BUILD_TESTS": "OFF",
+        "SANE_BUILD_TOOLS": "OFF"
+      }
     }
   ],
   "buildPresets": [
     { "name": "tests",      "configurePreset": "tests" },
     { "name": "vs-debug",   "configurePreset": "vs", "configuration": "Debug" },
-    { "name": "vs-release", "configurePreset": "vs", "configuration": "Release" }
+    { "name": "vs-release", "configurePreset": "vs", "configuration": "Release" },
+    { "name": "vs-ship",    "configurePreset": "vs-ship", "configuration": "Release" }
   ],
   "testPresets": [
     { "name": "tests",    "configurePreset": "tests", "output": { "outputOnFailure": true } },

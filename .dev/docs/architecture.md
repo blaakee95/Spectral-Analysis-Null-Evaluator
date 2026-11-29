@@ -49,7 +49,8 @@ Rules:
   It holds the plumbing (queue, threads, clock, messages) and leaves decisions to `dsp/`: what the
   capture transport does with a click, for example, is `CapturePlayer`'s, so it is unit-tested.
 - **`source/testhooks/`** is compiled only into plugin builds with `SANE_TEST_HOOKS` (the default for
-  development). It holds the analysis tap dump, which `sane_analyze tap` reads back.
+  development; the `vs-ship` preset, which builds what testers get, turns it off). It holds the analysis
+  tap dump, which `sane_analyze tap` reads back.
 - **No audio in the repo.** Test signals are generated in `tests/TestSignals.h`. Test songs live in
   `local/` (git-ignored).
 

@@ -8,6 +8,9 @@
 #define PLUG_MFR "blaakee95"
 #define PLUG_VERSION_HEX 0x00000100
 #define PLUG_VERSION_STR "0.1.0"
+// Shown after the version in the editor's header, so testers can say which build they have.
+// Bump it for every build that leaves the VM; set it to "" for a final release.
+#define SANE_BUILD_LABEL "beta 1"
 #define PLUG_UNIQUE_ID 'Sane'
 #define PLUG_MFR_ID 'BE95'
 #define PLUG_URL_STR "https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator"

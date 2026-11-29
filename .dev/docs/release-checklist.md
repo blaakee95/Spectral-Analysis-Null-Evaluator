@@ -25,13 +25,23 @@ iPlug2 uses each parameter's index as its VST3 parameter ID (`kParamDeltaMode` i
 
 ### Saved state (`PLUG_DOES_STATE_CHUNKS 0`)
 
-State is currently the parameter values only. If SANE later saves more (a chunk), the chunk needs a version number from the start, so newer builds can read older projects. Decide before the first release whether 0.1 needs chunks.
+☑ **Decided (2026-11-29): 0.1 saves parameter values only, no chunk.** Nothing else is worth keeping across sessions: snapshots are deliberately memory-only. If a later version needs more state, turn on chunks and write the parameters first (iPlug2's `SerializeParams`, which is all an old project contains), then a block that starts with a version number. A new build then reads an old project as parameters with no block, and every later format change bumps the version.
 
 ## Before every release
 
-- [ ] `PLUG_VERSION_HEX` / `PLUG_VERSION_STR` in `config.h` match `project(SANE VERSION …)` in `CMakeLists.txt`.
-- [ ] Release build **without the test hooks**: configure with `-DSANE_TEST_HOOKS=OFF` (the dev default is ON, which compiles in the `SANE_TAP_DUMP` file writer), then `cmake --build --preset vs-release --target SANE-vst3`.
-- [ ] Unit tests pass.
-- [ ] `python scripts/plugin_check.py` prints `RESULT: PASS` (pluginval at strictness 10 plus Steinberg's VST3 validator).
-- [ ] Both render checks print `RESULT: PASS` (see `CLAUDE.md`).
+Every build that leaves the VM, beta builds included.
+
+- [ ] `SANE_BUILD_LABEL` in `config.h` names this build (`"beta 2"`, …), so testers' screenshots say which build they ran (it's shown at the top right of the editor). Set it to `""` only for a final release.
+- [ ] Unit tests pass, and both render checks print `RESULT: PASS` (see `CLAUDE.md`). These run on the dev build, which has the test hooks they need.
+- [ ] `python scripts/make_release.py --feedback "<where testers send reports>"` prints `RESULT: PASS`. It builds the `vs-ship` preset (Release, `SANE_TEST_HOOKS=OFF`, not deployed over the dev build), checks that the version in `config.h` matches `CMakeLists.txt` and that the binary has no test hook, and writes `local/release/SANE-<version>-<label>-win64.zip`: the bundle without its `.pdb`, a read-me with install steps and the feedback line, the manual, `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+- [ ] `python scripts/plugin_check.py --plugin build/vs-ship/out/SANE.vst3` prints `RESULT: PASS`: the validators on the exact binary that ships.
 - [ ] `THIRD_PARTY_NOTICES.md` covers everything in the build.
+- [ ] Keep `build/vs-ship/out/SANE.vst3/Contents/x86_64-win/SANE.pdb` from that build (outside the repo), so a tester's crash can be matched to source. Tag the commit (`git tag beta-v<n>`, as `beta-v1`).
+
+## Before the first beta
+
+Not permanent, but worth doing before testers depend on it:
+
+- [ ] Load the shipped build once on real hardware, not the VM: the VM draws the editor with Mesa's software OpenGL, so a hardware graphics driver has never run SANE. Check it at 100% and at 150% or more Windows display scaling.
+- [ ] Load it in at least one DAW besides REAPER and route a sidechain there. The render checks only drive REAPER; pluginval loads the plugin like a host but routes nothing.
+- [ ] Decide where testers send reports (`--feedback` above). The GitHub repository is private, so testers can't see its issues or docs unless they're invited.

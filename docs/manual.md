@@ -6,6 +6,7 @@ SANE checks stems against the mix they came from. Use it to find out whether a s
 
 ## Contents
 
+- [Installing](#installing)
 - [Setting up](#setting-up)
 - [The window at a glance](#the-window-at-a-glance)
 - [Summary line](#summary-line)
@@ -16,6 +17,22 @@ SANE checks stems against the mix they came from. Use it to find out whether a s
 - [Capture bar](#capture-bar)
 - [Messages](#messages)
 - [Troubleshooting](#troubleshooting)
+
+## Installing
+
+You need:
+- Windows 10 or 11, 64-bit.
+- A DAW that loads 64-bit VST3 plug-ins and lets you send a track to a plug-in's sidechain input.
+- A graphics driver that supports OpenGL 2.0 or later. Almost every computer from the last ten years has one. Without it, SANE's window stays empty (see [Messages](#messages)).
+
+To install:
+1. Close your DAW.
+2. Copy the **SANE.vst3** folder into `C:\Program Files\Common Files\VST3`. Windows asks for administrator permission. If you can't give it, use `%LOCALAPPDATA%\Programs\Common\VST3` instead, and add that folder to your DAW's VST3 folders.
+3. Start your DAW and let it scan for new plug-ins.
+
+To uninstall, delete the SANE.vst3 folder.
+
+The version is shown at the top right of SANE's window. Mention it when you report a problem.
 
 ## Setting up
 
@@ -45,6 +62,7 @@ From top to bottom:
 |---|---|
 | **View tabs:** Spectrum, Phase, Transients | Click to switch views |
 | **Mid / Side** | Switches what every view and the summary line listen to (see below) |
+| **Version** (top right) | Which build of SANE this is. Mention it when you report a problem |
 | **Level / Residual / Fit** (Spectrum view only, at the right of its legend) | Switches what the Spectrum view compares |
 | **Summary line** | The overall result in a few numbers, the same in every view |
 | **The view**, with a legend above it | The detail |
