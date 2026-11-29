@@ -302,7 +302,7 @@ Which DAWs a shipped build has been run in, by hand, outside the automated check
 | Build | Host | Windows | Machine | Display scaling | What was checked | Date |
 |---|---|---|---|---|---|---|
 | every dev build | REAPER (`C:\.DEV\REAPER`) | 11 (this VM) | VM, Mesa software OpenGL | | render checks and calibration project | ongoing |
-| 0.1.1 beta | Ableton Live | 10 | real hardware, 4K monitor | 150% | loaded, sidechain routed, working (user's report) | 2026-11-29 |
+| 0.1.1 beta | Ableton Live 12 | 10 | real hardware, 4K monitor | 150% | loaded, sidechain routed, working (user's report) | 2026-11-29 |
 
 Not tried yet: Cubase, Studio One, Bitwig, FL Studio, Pro Tools (no AAX build).
 

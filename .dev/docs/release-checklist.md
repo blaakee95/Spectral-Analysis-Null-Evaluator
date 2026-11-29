@@ -42,6 +42,6 @@ Every build that leaves the VM, beta builds included.
 
 Not permanent, but worth doing before testers depend on it:
 
-- [x] Load the shipped build once on real hardware, not the VM: the VM draws the editor with Mesa's software OpenGL, so a hardware graphics driver has never run SANE. Check it at 100% and at 150% or more Windows display scaling. Done for 0.1.1: Ableton Live on Windows 10, a 4K monitor at 150%.
-- [x] Load it in at least one DAW besides REAPER and route a sidechain there. The render checks only drive REAPER; pluginval loads the plugin like a host but routes nothing. Done for 0.1.1 in Ableton Live on Windows 10; every host tried is listed in [dev-environment.md](dev-environment.md), "Tested hosts": add a row for each new one.
-- [ ] Decide where testers send reports (`--feedback` above). The GitHub repository is private, so testers can't see its issues or docs unless they're invited.
+- [x] Load the shipped build once on real hardware, not the VM: the VM draws the editor with Mesa's software OpenGL, so a hardware graphics driver has never run SANE. Check it at 100% and at 150% or more Windows display scaling. Done for 0.1.1: Ableton Live 12 on Windows 10, a 4K monitor at 150%.
+- [x] Load it in at least one DAW besides REAPER and route a sidechain there. The render checks only drive REAPER; pluginval loads the plugin like a host but routes nothing. Done for 0.1.1 in Ableton Live 12 on Windows 10; every host tried is listed in [dev-environment.md](dev-environment.md), "Tested hosts": add a row for each new one.
+- [x] Decide where testers send reports (`--feedback` above). The GitHub repository is private, so testers can't see its issues or docs unless they're invited. Done for the closed beta: an email address, passed to `make_release.py` and kept out of the repo.
