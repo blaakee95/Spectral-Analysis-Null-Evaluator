@@ -180,13 +180,16 @@ Checking all the stems together tells you whether they add back up to the mix. C
 
 ## Capture bar
 
-Live views move fast. SANE always remembers the last 30 seconds, even with its window closed, so you can freeze them and look closely.
+Live views move fast. SANE always remembers the last 30 seconds, even with its window closed, so you can freeze them and look closely. You can press **Capture** right after opening SANE's window: whatever played in the last 30 seconds is already there.
+
+SANE holds one snapshot at a time, and the two buttons show whether it's holding one: **Capture** is lit when there's no snapshot, **Trash** is lit when there is.
 
 **Controls:**
 
 | Control | What it does |
 |---|---|
-| **Capture** | Freezes the last 30 seconds into a snapshot ("Analyzing..." for a moment), then shows it |
+| **Capture** | Freezes the last 30 seconds into a snapshot ("Analyzing..." for a moment), then shows it. Dimmed while you have a snapshot: trash that first, so one you're studying is never replaced by accident |
+| **Trash** (bin) | Throws the snapshot away and goes back to Live. SANE keeps recording while you study a snapshot, so pressing **Capture** straight after **Trash** freezes the most recent 30 seconds, including anything you played meanwhile |
 | **Live / Snapshot** | Switches between the live views and the snapshot. The snapshot is kept while you're in Live |
 | **Play / Pause** | Plays through the snapshot |
 | **1x** | Playback speed: 1x, ½x or ¼x |
@@ -197,9 +200,9 @@ Live views move fast. SANE always remembers the last 30 seconds, even with its w
 In a snapshot, every view shows the moment under the cursor, and the time readout shows where it is in the song.
 
 **Things to know:**
-- **Gaps.** If your computer is very busy (or SANE's window is held up for a few seconds), SANE can miss a moment of audio. The bar then shows an orange "Skipped … of audio just now" for 10 seconds, and a snapshot that includes that moment marks it with an orange line in the overview and says "gaps" in the summary line. Around a gap, the views join the audio either side, so a click or jump there may not be in your music.
+- **Gaps.** If your computer is very busy (or SANE's window is held up for a few seconds), SANE can miss a moment of audio. The bar then shows an orange "Skipped … of audio" for 10 seconds, and a snapshot that includes that moment marks it with an orange line in the overview and says "gaps" in the summary line. Around a gap, the views join the audio either side, so a click or jump there may not be in your music.
 - Only you switch between Live and Snapshot. Starting or stopping playback in your DAW doesn't, so you can play the song again while studying a snapshot.
-- Only **Capture** replaces the snapshot. There's one snapshot at a time.
+- A snapshot stays until you **Trash** it (or change the sample rate). Switching to Live, stopping your DAW or closing SANE's window doesn't remove it.
 - **A / D need SANE to have the keyboard.** Click anywhere in SANE's window first. If clicking in your DAW moves the keyboard back to it, click SANE again. Some DAWs keep letter keys for their own shortcuts, or play notes with them: if A and D do nothing, turn on your DAW's option to send keyboard input to the plug-in (in REAPER, it's in the FX window's menu), or use the hit buttons. A and D only do this in a snapshot. In Live, and with Ctrl or Alt held, they go to your DAW as usual.
 - Snapshots aren't saved with your project. Closing SANE, or changing the sample rate, discards one.
 
@@ -212,7 +215,7 @@ In a snapshot, every view shows the moment under the cursor, and the time readou
 | **No side signal** (Side) | Left and right are the same in both the stems and the mix: the material is mono, so there's nothing to see in Side. Switch back to Mid |
 | **The reference has no side signal** (Side) | The mix is mono but the stems aren't, or the reference reaches SANE in mono. Check the reference track and its send are stereo |
 | **`--`** in the summary line | Nothing to compare yet. Play some audio |
-| **Skipped … of audio just now** (orange, in the capture bar) | SANE missed a moment of audio because the computer was busy. The views and any capture have a gap there. If it keeps happening, close other programs or raise your DAW's buffer size |
+| **Skipped … of audio (SANE was busy)** (orange, in the capture bar) | SANE missed a moment of audio because the computer was busy. The views and any capture have a gap there. If it keeps happening, close other programs or raise your DAW's buffer size |
 | **Capture failed: not enough memory** (orange, in the capture bar) | The computer didn't have enough free memory to freeze the last 30 seconds. Any earlier snapshot is kept. Close other programs and press Capture again |
 | **The window doesn't open** | Your graphics driver doesn't support what SANE's window needs. Audio still passes through. Update the graphics driver |
 

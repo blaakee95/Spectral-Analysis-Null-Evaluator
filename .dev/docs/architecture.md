@@ -154,8 +154,12 @@ CaptureSnapshot ──► worker: CaptureAnalysis(mid) ┐
   other key is returned unhandled, and iPlug2 passes it to the host. Whether a key reaches SANE at
   all is up to the host and keyboard focus, so nothing may depend on it.
 - **Modes:** Live or Snapshot. Only the user switches between them; the host's transport never does.
-  Switching to Live keeps the snapshot, cursor and zoom for when the user comes back. A new capture
-  replaces the old one, and shows it unless the user went Live while it was being analysed.
+  Switching to Live keeps the snapshot, cursor and zoom for when the user comes back.
+- **One snapshot, held until trashed:** Capture is refused while a snapshot is held, and Trash
+  (`DiscardSnapshot`, also used on a sample-rate change) drops it and goes Live. The rule is
+  `ui/CaptureButtons.h` (`tests/test_CaptureButtons.cpp`): the capture bar greys out its buttons with
+  it and `CaptureNow` refuses with it. Trash doesn't touch the `CaptureRing`, which keeps recording.
+  A finished capture is shown unless the user went Live while it was being analysed.
 - **What a `CaptureAnalysis` holds:** every `DisplayFrame`, `EnvelopeBlock` and `OnsetEvent` of the
   snapshot, its gaps (dropped packets), its `NullSummary`, and the song position of each packet. Views
   read the frame at the cursor (`frameAt`), whether the reference was connected there

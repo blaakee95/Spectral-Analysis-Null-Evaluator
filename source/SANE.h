@@ -100,9 +100,10 @@ private:
   // snapshot. The host's transport never changes either. Main thread only.
   // The transport itself (cursor, play/pause, speed, zoom, selected hit) is mPlayer; these apply the
   // user's actions to it and redraw.
-  void CaptureNow();            // takes a new snapshot (analysed on a worker thread), then shows it
+  void CaptureNow();            // takes a new snapshot (analysed on a worker thread), then shows it; refused while one is held
   void SetSnapshotMode(bool on); // Live <-> Snapshot; the snapshot is kept either way
-  void DiscardSnapshot();        // only on a sample-rate change, when its positions no longer match
+  void DiscardSnapshot();        // Trash, and a sample-rate change (its positions no longer match); goes Live
+  bool CaptureHasAudio() const;  // Capture has something to do: audio recorded, or a failed recording to retry
   void TogglePlay();
   void CycleSpeed();
   void StepHit(int hits);            // signed: -1 previous, +1 next; more steps that many hits

@@ -1,15 +1,18 @@
 #pragma once
 
 // The capture bar along the bottom of the editor.
-//   [Live | Snapshot]  [Capture]  then
-//     Live:     a hint (how much audio is buffered, or that a snapshot is kept)
+//   [Live | Snapshot]  [Capture] [Trash]  then
+//     Live:     nothing, or a short orange notice
 //     Snapshot: [play/pause] [speed] [< hit] [hit >]  song time  [scrubber]
 // Only the user switches modes; the host's transport never does. Switching to Live keeps the
-// snapshot, and switching back shows it as it was left. Capture replaces the snapshot.
+// snapshot, and switching back shows it as it was left. There's one snapshot at a time: Capture works
+// only while none is held and Trash only while one is (ui/CaptureButtons.h), so the buttons show the
+// state and a snapshot is never replaced by accident. How it all works is in the manual, not on screen.
 // The scrubber shows the snapshot's reference level with hit ticks coloured by attack difference, and
 // an orange mark wherever the audio skips (packets dropped before analysis); click or drag it to move
-// the cursor. While live, a drop or a failed capture in the last few seconds replaces the hint with an orange notice. Icons are drawn as shapes, so no special glyphs are needed.
+// the cursor. While live, a drop or a failed capture in the last few seconds shows a short orange notice. Icons are drawn as shapes, so no special glyphs are needed.
 
+#include "ui/CaptureButtons.h"
 #include "ui/CaptureView.h"
 #include "ui/DrawHelpers.h"
 
@@ -27,7 +30,7 @@ class CaptureBarControl : public IControl
 public:
   struct Callbacks
   {
-    std::function<void()> capture, playPause, speed, prevHit, nextHit;
+    std::function<void()> capture, trash, playPause, speed, prevHit, nextHit;
     std::function<void(bool snapshot)> setMode;
     std::function<void(long long)> seek;
   };
@@ -38,8 +41,9 @@ public:
   {
   }
 
-  /** Called by SANE whenever the capture state changes. `snapshot` is nullptr when none has been taken. */
-  void SetBarState(const CaptureViewState* snapshot, bool showSnapshot, bool playing, double speed, double bufferedSeconds, bool analyzing,
+  /** Called by SANE whenever the capture state changes. `snapshot` is nullptr when none has been taken.
+      `hasAudio`: Capture would have something to do (audio recorded, or a failed recording to retry). */
+  void SetBarState(const CaptureViewState* snapshot, bool showSnapshot, bool playing, double speed, bool hasAudio, bool analyzing,
                    double recentSkippedSeconds, bool captureFailed)
   {
     mRecentSkipped = recentSkippedSeconds;
@@ -52,8 +56,8 @@ public:
     mShowSnapshot = showSnapshot && mCapture != nullptr;
     mPlaying = playing;
     mSpeed = speed;
-    mBuffered = bufferedSeconds;
     mAnalyzing = analyzing;
+    mButtons = captureButtons(mCapture != nullptr, analyzing, hasAudio);
     SetDirty(false);
   }
 
@@ -63,8 +67,16 @@ public:
       mCallbacks.setMode(false);
     else if (mSnapshotSegment.Contains(x, y) && mCapture)
       mCallbacks.setMode(true);
-    else if (mCaptureButton.Contains(x, y) && !mAnalyzing)
-      mCallbacks.capture();
+    else if (mCaptureButton.Contains(x, y))
+    {
+      if (mButtons.capture)
+        mCallbacks.capture();
+    }
+    else if (mTrashButton.Contains(x, y))
+    {
+      if (mButtons.trash)
+        mCallbacks.trash();
+    }
     else if (!mShowSnapshot)
       return;
     else if (mPlayButton.Contains(x, y))
@@ -116,48 +128,34 @@ public:
       snapText.mFGColor = IColor(255, 110, 110, 118); // nothing to show yet
     g.DrawText(snapText, "Snapshot", mSnapshotSegment);
 
-    // Capture.
-    mCaptureButton = next(110.f);
-    DrawButton(g, mCaptureButton, mAnalyzing ? "Analyzing..." : "      Capture");
+    // Capture, and Trash beside it: whichever works is lit, the other dimmed.
+    mCaptureButton = next(100.f);
+    DrawButton(g, mCaptureButton, mAnalyzing ? "Analyzing..." : "      Capture", mButtons.capture || mAnalyzing);
     if (!mAnalyzing)
-      g.FillCircle(IColor(255, 230, 60, 60), mCaptureButton.L + 18.f, mCaptureButton.MH(), 5.f);
+      g.FillCircle(mButtons.capture ? IColor(255, 230, 60, 60) : kDimmed, mCaptureButton.L + 16.f, mCaptureButton.MH(), 5.f);
+    mTrashButton = next(34.f);
+    DrawButton(g, mTrashButton, "", mButtons.trash);
+    DrawTrashIcon(g, mTrashButton, mButtons.trash ? COLOR_WHITE : kDimmed);
 
     if (!mShowSnapshot)
     {
       mPlayButton = mSpeedButton = mPrevButton = mNextButton = mScrubber = IRECT();
-      char buf[220];
+      // Only notices, in orange; what they mean is in the manual's Messages table.
+      IText warn = text;
+      warn.mFGColor = toIColor(palette::historyResidual);
+      const IRECT notice(x + 6.f, row.T, row.R, row.B);
       if (mCaptureFailed)
       {
-        IText warn = text;
-        warn.mFGColor = toIColor(palette::historyResidual);
-        g.DrawText(warn, mCapture ? "Capture failed: not enough memory. The earlier snapshot is kept; try again."
-                                  : "Capture failed: not enough memory. Try again, or close other programs.",
-                   IRECT(x + 6.f, row.T, row.R, row.B));
-        return;
+        g.DrawText(warn, "Capture failed: not enough memory", notice);
       }
-      if (mRecentSkipped > 0.0)
+      else if (mRecentSkipped > 0.0)
       {
         // The main thread fell behind and audio never reached the analysis: say so, because the
         // views and the capture buffer silently join the audio either side of the gap.
-        std::snprintf(buf, sizeof(buf), "Skipped %.1f s of audio just now (SANE was busy): the views and any capture have a gap there.",
-                      std::max(mRecentSkipped, 0.1));
-        IText warn = text;
-        warn.mFGColor = toIColor(palette::historyResidual);
-        g.DrawText(warn, buf, IRECT(x + 6.f, row.T, row.R, row.B));
-        return;
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "Skipped %.1f s of audio (SANE was busy)", std::max(mRecentSkipped, 0.1));
+        g.DrawText(warn, buf, notice);
       }
-      if (mCapture)
-      {
-        char when[48];
-        FormatCaptureTime(*mCapture, static_cast<long long>(mCapture->numSamples()) - 1, when, sizeof(when));
-        std::snprintf(buf, sizeof(buf), "Snapshot up to %s is kept: switch to Snapshot to return to it. Capture replaces it.", when);
-      }
-      else
-      {
-        std::snprintf(buf, sizeof(buf), "SANE keeps the last %.0f s of audio (%.1f s buffered). Capture freezes it into a snapshot.",
-                      analysis::CaptureRing::kSeconds, mBuffered);
-      }
-      g.DrawText(text, buf, IRECT(x + 6.f, row.T, row.R, row.B));
       return;
     }
 
@@ -199,11 +197,24 @@ public:
   }
 
 private:
-  void DrawButton(IGraphics& g, const IRECT& r, const char* label)
+  static inline const IColor kDimmed{255, 110, 110, 118}; // a button that doesn't work right now
+
+  void DrawButton(IGraphics& g, const IRECT& r, const char* label, bool enabled = true)
   {
     g.FillRoundRect(toIColor(palette::historyNeutral), r, 4.f);
     if (label[0])
-      g.DrawText(IText(13.f, COLOR_WHITE, kFont, EAlign::Center, EVAlign::Middle), label, r);
+      g.DrawText(IText(13.f, enabled ? COLOR_WHITE : kDimmed, kFont, EAlign::Center, EVAlign::Middle), label, r);
+  }
+
+  // A waste bin: a lid with a handle, and a body with two ribs.
+  static void DrawTrashIcon(IGraphics& g, const IRECT& r, const IColor& c)
+  {
+    const float cx = r.MW(), cy = r.MH();
+    g.FillRect(c, IRECT(cx - 2.f, cy - 8.f, cx + 2.f, cy - 6.5f));   // handle
+    g.FillRect(c, IRECT(cx - 6.5f, cy - 6.5f, cx + 6.5f, cy - 5.f)); // lid
+    g.DrawRect(c, IRECT(cx - 5.f, cy - 3.5f, cx + 5.f, cy + 7.f), nullptr, 1.5f);
+    g.DrawLine(c, cx - 1.75f, cy - 1.5f, cx - 1.75f, cy + 5.f, nullptr, 1.2f);
+    g.DrawLine(c, cx + 1.75f, cy - 1.5f, cx + 1.75f, cy + 5.f, nullptr, 1.2f);
   }
 
   void DrawScrubber(IGraphics& g)
@@ -265,13 +276,13 @@ private:
   bool mShowSnapshot = false;
   bool mPlaying = false;
   double mSpeed = 1.0;
-  double mBuffered = 0.0;
   double mRecentSkipped = 0.0; // seconds skipped in a recent drop, or 0
   bool mCaptureFailed = false;  // the last capture couldn't be taken or analysed (recently)
   bool mAnalyzing = false;
   bool mDragging = false;
+  CaptureButtons mButtons; // which of Capture and Trash work
 
-  IRECT mLiveSegment, mSnapshotSegment, mCaptureButton, mPlayButton, mSpeedButton, mPrevButton, mNextButton, mScrubber;
+  IRECT mLiveSegment, mSnapshotSegment, mCaptureButton, mTrashButton, mPlayButton, mSpeedButton, mPrevButton, mNextButton, mScrubber;
   std::vector<float> mOverview;
   int mOverviewWidth = -1;
 };

@@ -308,7 +308,7 @@ The first runs synthetic signals at 44.1 to 192 kHz (about 2 minutes). The secon
 
 ### Captures: Live and Snapshot
 
-The live views move too fast to read individual hits. SANE always keeps the last 30 s of both signals in memory, even while its window is closed, and can freeze it into a **snapshot** you can step through. The bar at the bottom has a **Live | Snapshot** switch and a **Capture** button.
+The live views move too fast to read individual hits. SANE always keeps the last 30 s of both signals in memory, even while its window is closed, and can freeze it into a **snapshot** you can step through. The bar at the bottom has a **Live | Snapshot** switch, a **Capture** button and a **Trash** button.
 
 1. Play the passage, then press **Capture**. The analysis runs in the background (the button says "Analyzing...", and the plugin stays responsive). Then SANE switches to **Snapshot**, with the cursor 1 s before the end.
 2. **Scrub:** click or drag in the bar's overview (gray: reference level; ticks: hits, colored by attack difference). Every tab shows the moment under the cursor.
@@ -319,7 +319,7 @@ The live views move too fast to read individual hits. SANE always keeps the last
 
 The rules are simple:
 - **Only you change the mode.** Starting or stopping the DAW never switches it and never discards the snapshot, so you can replay the song while studying a snapshot.
-- **Only Capture replaces the snapshot.** There is one snapshot, the latest. A capture taken while you're in Live is shown when it finishes, unless you switched to Live while it was analysing; then it's kept for when you switch.
+- **One snapshot, until you trash it.** Capture is greyed out while a snapshot is held; **Trash** discards it and goes Live. The 30 s recording keeps running throughout, so Capture right after Trash gets the latest audio. A capture is shown when it finishes, unless you switched to Live while it was analysing; then it's kept for when you switch.
 - **A sample-rate change** discards the snapshot, because its positions no longer match.
 
 A plugin can't pause the DAW (VST3, AU and AAX have no way to), so SANE deliberately ignores the transport for everything except the song-time readout, which works the same in every host.

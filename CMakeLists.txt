@@ -80,6 +80,7 @@ if(SANE_BUILD_PLUGIN)
             source/dsp/analysis/InputTap.h
             source/testhooks/TapDump.h
             source/ui/CaptureBarControl.h
+            source/ui/CaptureButtons.h
             source/ui/CaptureKeys.h
             source/ui/CaptureView.h
             source/ui/DrawHelpers.h

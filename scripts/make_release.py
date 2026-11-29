@@ -108,7 +108,7 @@ def main():
     check(version == cmake_version, f"config.h says {version}, CMakeLists.txt says {cmake_version}", problems)
     check(int(version_hex, 16) == (major << 16) | (minor << 8) | patch,
           f"PLUG_VERSION_HEX {version_hex} doesn't match {cmake_version}", problems)
-    check(bool(label), 'SANE_BUILD_LABEL is empty: set it (e.g. "beta 2") for a build that goes to testers', problems)
+    check(bool(label), 'SANE_BUILD_LABEL is empty: set it ("beta") for a build that goes to testers', problems)
     if problems:
         for p in problems:
             print(f"FAIL: {p}")

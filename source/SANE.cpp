@@ -3,6 +3,7 @@
 
 #include "dsp/analysis/InputTap.h"
 #include "dsp/safety/OutputGuard.h"
+#include "ui/CaptureButtons.h"
 
 #if IPLUG_EDITOR
 #include "IControls.h"
@@ -119,6 +120,7 @@ SANE::SANE(const InstanceInfo& info)
 
     CaptureBarControl::Callbacks callbacks;
     callbacks.capture = [this] { CaptureNow(); };
+    callbacks.trash = [this] { DiscardSnapshot(); };
     callbacks.setMode = [this](bool snapshot) { SetSnapshotMode(snapshot); };
     callbacks.playPause = [this] { TogglePlay(); };
     callbacks.speed = [this] { CycleSpeed(); };
@@ -442,10 +444,18 @@ void SANE::SendSummary()
 // ---------------------------------------------------------------------------------------------
 // Capture
 
+bool SANE::CaptureHasAudio() const
+{
+  // An empty ring whose allocation failed counts: Capture then tries to allocate it again.
+  return mCaptureRing.size() > 0 || (mCaptureRing.capacity() == 0 && mCaptureRing.sampleRate() > 0.0);
+}
+
 void SANE::CaptureNow()
 {
-  if (mPendingCapture.valid())
-    return; // already analysing
+  // Refused while analysing, with nothing recorded, or while a snapshot is held (Trash it first), the
+  // same rule that greys out the button.
+  if (!sane::ui::captureButtons(mPlayer.capture() != nullptr, mPendingCapture.valid(), CaptureHasAudio()).capture)
+    return;
   if (mCaptureRing.capacity() == 0 && mCaptureRing.sampleRate() > 0.0)
   {
     // The ring couldn't be allocated at the last sample-rate change: try again. It starts empty.
@@ -601,12 +611,11 @@ void SANE::UpdateCaptureViews()
 
   if (auto* bar = dynamic_cast<sane::ui::CaptureBarControl*>(pGraphics->GetControlWithTag(kCtrlTagCaptureBar)))
   {
-    const double fs = mCaptureRing.sampleRate();
     const auto now = std::chrono::steady_clock::now();
     const bool recentDrop = mRecentSkippedSeconds > 0.0 && std::chrono::duration<double>(now - mLastDrop).count() <= kDropNoticeSeconds;
     const bool recentFailure = mCaptureFailed && std::chrono::duration<double>(now - mCaptureFailedAt).count() <= kDropNoticeSeconds;
     bar->SetBarState(mPlayer.capture() ? &state : nullptr, mPlayer.snapshotMode(), mPlayer.playing(), mPlayer.speed(),
-                     fs > 0.0 ? static_cast<double>(mCaptureRing.size()) / fs : 0.0, mPendingCapture.valid(),
+                     CaptureHasAudio(), mPendingCapture.valid(),
                      recentDrop ? mRecentSkippedSeconds : 0.0, recentFailure);
   }
 #endif
