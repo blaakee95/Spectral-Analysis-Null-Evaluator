@@ -32,7 +32,7 @@ iPlug2 uses each parameter's index as its VST3 parameter ID (`kParamDeltaMode` i
 Every build that leaves the VM, beta builds included.
 
 - [ ] `SANE_BUILD_LABEL` in `config.h` names this build (`"beta 2"`, …), so testers' screenshots say which build they ran (it's shown at the top right of the editor). Set it to `""` only for a final release.
-- [ ] Unit tests pass, and both render checks print `RESULT: PASS` (see `CLAUDE.md`). These run on the dev build, which has the test hooks they need.
+- [ ] Unit tests pass, and the render checks (all three in `CLAUDE.md`) print `RESULT: PASS`. These run on the dev build, which has the test hooks they need.
 - [ ] `python scripts/make_release.py --feedback "<where testers send reports>"` prints `RESULT: PASS`. It builds the `vs-ship` preset (Release, `SANE_TEST_HOOKS=OFF`, not deployed over the dev build), checks that the version in `config.h` matches `CMakeLists.txt` and that the binary has no test hook, and writes `local/release/SANE-<version>-<label>-win64.zip`: the bundle without its `.pdb`, a read-me with install steps and the feedback line, the manual, `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 - [ ] `python scripts/plugin_check.py --plugin build/vs-ship/out/SANE.vst3` prints `RESULT: PASS`: the validators on the exact binary that ships.
 - [ ] `THIRD_PARTY_NOTICES.md` covers everything in the build.

@@ -28,11 +28,12 @@ Test songs (details and expected results in `.dev/docs/dev-environment.md`, "Tes
 - **Love Come Down** (`local/test-audio/love-come-down/`): MP3, 44.1 kHz, the standard test. Partial separation: "other" holds all the remaining instruments plus the residual. Its stems sum +2.49 dB hot, so its broadband null (−9.5 dB) is dominated by that offset.
 - **Hangar 18** (`local/test-audio/hangar-18/`): WAV, 44.1 kHz, lossless, with no level offset, so it's the cleaner residual test. Full separation: every instrument has its own stem, and "other" is only the separation residual.
 
-Run the render check on both:
+Run the render check on all three (Hangar 18 at 48 kHz reuses Hangar 18's audio, with the project rate forced to 48 kHz):
 
 ```bash
 SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/test-audio/love-come-down/Love Come Down.rpp"
 SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/test-audio/hangar-18/Hangar 18.rpp"
+SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/test-audio/hangar-18-48k/Hangar 18 48k.rpp"   # the same song at 48 kHz
 ```
 
 - Run the unit tests after any change, and the render check after any change to the plugin or to analysis code. After any change to analysis code (`source/dsp/analysis/`), also run the Release `[accuracy]` tests and `python scripts/reference_check.py` (the numpy reference; see `.dev/docs/verification-plan.md`). It must print `RESULT: PASS`. The expected figures and what they mean are in `.dev/docs/dev-environment.md` ("Test songs").

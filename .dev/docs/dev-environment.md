@@ -180,20 +180,20 @@ The two separate the "other" stem differently:
 
 So Hangar 18's "other" stem shows directly how much the separator left unassigned, while Love Come Down's can't be read that way. Keep this in mind for any per-stem feature. In both songs the stems still sum to the full mix, so the null checks treat them the same.
 
-Accepted results (`baseline.json` in each folder):
+Accepted results (`baseline.json` in each folder). **Hangar 18 at 48 kHz** (`local/test-audio/hangar-18-48k/Hangar 18 48k.rpp`) is the same project with its sample rate forced to 48 kHz: it points at Hangar 18's audio files, and REAPER resamples them, so SANE runs at 48 kHz on real music. It has its own baseline.
 
-| | Love Come Down | Hangar 18 |
-|---|---|---|
-| Passthrough (SANE vs bypassed) | sample-identical | sample-identical |
-| Alignment | 0 samples | 0 samples |
-| Stems vs reference level | **+2.49 dB**, the same in every band | −0.04 dB |
-| Broadband null | −9.5 dB (almost all that level offset) | −28.9 dB |
-| Null with the level offset removed | −29.2 dB | −29.0 dB |
-| Null depth by band | flat, about −9.5 dB (the offset dominates) | −36 to −40 dB in the bass, getting worse with frequency to −16 dB at 16 kHz |
-| Polarity / phase | normal, 0° in every band | normal, 0° in every band |
-| Coherence | ≥ 0.999 up to 1 kHz, 0.935 at 16 kHz | ≥ 0.999 up to 1 kHz, 0.953 at 16 kHz |
-| Onsets in the reference | 1,764 | 196 |
-| Median attack difference / pre-echo (after gain) | +0.01 / +0.00 dB | +0.00 / +0.00 dB |
+| | Love Come Down | Hangar 18 | Hangar 18 at 48 kHz |
+|---|---|---|---|
+| Passthrough (SANE vs bypassed) | sample-identical | sample-identical | sample-identical |
+| Alignment | 0 samples | 0 samples | 0 samples |
+| Stems vs reference level | **+2.49 dB**, the same in every band | −0.04 dB | −0.04 dB |
+| Broadband null | −9.5 dB (almost all that level offset) | −28.9 dB | −28.9 dB |
+| Null with the level offset removed | −29.2 dB | −29.0 dB | −29.0 dB |
+| Null depth by band | flat, about −9.5 dB (the offset dominates) | −36 to −40 dB in the bass, getting worse with frequency to −16 dB at 16 kHz | the same |
+| Polarity / phase | normal, 0° in every band | normal, 0° in every band | normal, 0° in every band |
+| Coherence | ≥ 0.999 up to 1 kHz, 0.935 at 16 kHz | ≥ 0.999 up to 1 kHz, 0.953 at 16 kHz | the same |
+| Onsets in the reference | 1,621 | 216 | 218 |
+| Median attack difference / pre-echo (after gain) | +0.00 / +0.00 dB | +0.01 / +0.00 dB | +0.02 / +0.00 dB |
 
 What they show:
 
@@ -201,7 +201,7 @@ What they show:
 - **Attacks survive in the sum.** Both songs' transients match the reference once the gain is removed (softest single hit: −1.2 dB in Love Come Down, −0.3 dB in Hangar 18). As [metrics.md](metrics.md) explains, per-stem smearing cancels out in the stem sum, so this isn't evidence that individual stems are clean.
 - **Separation, not MP3, limits both nulls.** Once Love Come Down's offset is removed it nulls as deeply as the lossless Hangar 18 (about −29 dB). The MP3 codec noise sits below the separation residual.
 - **Hangar 18 is the cleaner test for the residual and frequency-dependent errors.** It has no level offset to see past, and its stems are lossless.
-- **Neither covers other sample rates.** Both are 44.1 kHz, so the 48 kHz-and-up paths are covered only by the unit tests (generated signals).
+- **48 kHz gives the same answer.** Hangar 18 at 48 kHz matches the 44.1 kHz figures to 0.002 dB. Two more hits are found because the analysis steps through the audio at different points. Rates above 48 kHz are covered only by the unit tests, `reference_check.py` and pluginval (generated signals).
 
 The `-441hz` / `-442hz` in the stem file names is the separation service's tuning reference (A4 = 441/442 Hz), not the sample rate.
 
