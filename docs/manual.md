@@ -1,6 +1,6 @@
 # SANE user manual
 
-_Draft. SANE is in early development, and this manual grows with it._
+_Beta. This manual describes SANE as of its first beta, and grows with it._
 
 SANE checks stems against the mix they came from. Use it to find out whether a set of stems (from a stem separator, or exported from a session) adds back up to the original mix, and where it doesn't.
 
@@ -24,7 +24,7 @@ SANE listens to two things:
 - **Main input: the stems.** Insert SANE on the track the stems play through.
 - **Sidechain: the reference.** Send the original mix to SANE's sidechain input.
 
-Your DAW lists SANE's inputs as **Stems** and **Reference**.
+Your DAW lists the plugin as **SANE** by **blaakee95**, and SANE's inputs as **Stems** and **Reference**.
 
 1. Route all the stem tracks to one group or bus track, and insert SANE on it, **first in the chain**. Leave the group's fader at 0 dB.
 2. Put the original mix on its own track and route it to **SANE's sidechain input**.
@@ -91,6 +91,7 @@ It keeps showing the last result when you stop playback. While you're in a snaps
 **Controls:** the **Level / Residual / Fit** switch at the right of the legend, and the mouse:
 
 - **Hover** over the graph to read exact values. A line marks the frequency under the mouse, and a box shows that frequency, the mix's and the stems' levels there, and the difference between them: positive (red) when the stems are louder, negative (blue) when they're quieter (or, in Residual mode, how far the leftover is below the mix). It shows the values exactly as drawn, so it works the same on a snapshot.
+- In a snapshot, **A / D** step back and forward a moment at a time (**Shift** for five), so you can keep hovering while you step (see [Capture bar](#capture-bar)).
 
 - **Level:** the space between the yellow line and the gray area is filled **red** where the stems are louder and **blue** where they're quieter. Use it to find frequency ranges the stems have lost or gained: a blue low end means the stems are missing bass. An even, thin band of one colour all the way across is just a level offset.
 - **Residual:** shows, in **orange**, what's left when the stems are subtracted from the mix. The less orange, the better. Unlike Level, this also shows timing and polarity problems: the stems can have the right tone but still fail to cancel.
@@ -104,7 +105,7 @@ It keeps showing the last result when you stop playback. While you're in a snaps
 
 **What you see:** a yellow line labelled **Main vs Sidechain**, showing how well the stems line up with the mix at each frequency. The middle line is perfect alignment. Above the graph, a readout gives the overall **Offset**, **Polarity** and **Correlation**, in red when something's wrong.
 
-**Controls:** none. It follows playback, or the snapshot cursor.
+**Controls:** none. It follows playback, or the snapshot cursor. In a snapshot, **A / D** step back and forward a moment at a time (**Shift** for five).
 
 **Reading the line:**
 - **Flat along the middle:** the stems line up with the mix. This is what you want.
@@ -121,6 +122,7 @@ It keeps showing the last result when you stop playback. While you're in a snaps
 **Controls:** none while live. In a snapshot:
 - **Zoom** with the mouse wheel or the **−** / **+** buttons at the top right, from 30 seconds down to 50 milliseconds.
 - **Click** in the view to move the cursor there.
+- **A / D** jump to the previous or next hit (**Shift** for five hits).
 - The line above the view shows the selected hit's details: its time in the song, attack difference, **rise** (how long the attack takes to reach its peak), pre-echo, and how loud the hit is in the mix. A dotted line marks the selected hit's peak.
 
 **Reading it:**

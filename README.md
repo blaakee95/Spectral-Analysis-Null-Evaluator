@@ -1,8 +1,14 @@
 # SANE: Spectral Analysis Null Evaluator
 
-An open-source (MIT) VST3 plugin for checking, and eventually correcting, stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they?
+An open-source (MIT) VST3 plugin for Windows that checks stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they? SANE measures; it doesn't change the audio.
 
-Status: early development. The plugin passes audio through unchanged (behind an output safety guard) and compares the stems against the reference in three views: **Spectrum** (red where the stems are louder, blue where they're quieter, with switches to the null residual and the stem fit), **Phase** (phase and coherence by frequency, plus offset and polarity) and **Transients** (attack envelopes and per-onset attack differences), each with a history strip. **Capture** freezes the last 30 s into a snapshot you can scrub through, step hit by hit and zoom into; a Live/Snapshot switch moves between it and the live views. A summary line above the views gives the broadband figures: level, what's left over, stem fit, timing offset and polarity. The same views also check a single stem (or a few) against the mix: how much of the mix it is, and whether it holds all of its own sound and nothing else (stem fit, also a third Spectrum mode). See the [user manual](docs/manual.md).
+**Status: beta** (tag `beta-v1`). The plugin passes its main input through unchanged (only NaN/Inf samples are silenced) and compares the stems against the reference in three views, each with a history strip:
+
+- **Spectrum:** red where the stems are louder, blue where they're quieter, with switches to the null residual and the stem fit.
+- **Phase:** phase and coherence by frequency, plus the timing offset and polarity.
+- **Transients:** attack envelopes, with each hit's attack difference and pre-echo.
+
+A **summary line** above the views gives the broadband figures: level, what's left over, stem fit, timing offset and polarity. A **Mid/Side** switch moves every view between the mono sum and the stereo difference. **Capture** freezes the last 30 s into a snapshot you can play, scrub, zoom into and step through (A / D: a spectrum frame at a time, or a hit at a time in the Transients view; Shift for five), while the mouse stays free to hover. The same views also check a single stem (or a few) against the mix: how much of the mix it is, and whether it holds all of its own sound and nothing else. See the [user manual](docs/manual.md).
 
 Built with [iPlug2](https://github.com/iPlug2/iPlug2) and the Steinberg VST3 SDK. Both are permissively licensed, so SANE can stay MIT. See `THIRD_PARTY_NOTICES.md`.
 
@@ -14,7 +20,7 @@ SANE compares two signals: the **summed stems** (its main input) and the **refer
 2. Put the reference master/main mix on its own audio track and route that track to **SANE's sidechain input**.
 3. Don't also send the reference track to the master bus, or you'll hear it doubled.
 
-DAW latency compensation keeps the two signals aligned. SANE only sees the sum, so it can tell you *that* the stems deviate from the reference, not *which* stem does.
+DAWs list it as **SANE** by **blaakee95**. DAW latency compensation keeps the two signals aligned. On the bus, SANE sees the stems' sum, so it tells you *that* they deviate from the reference, not *which* stem does. To check one stem, insert SANE on that stem's track instead (see the manual's "Checking a single stem").
 
 ## Repository layout
 
@@ -25,12 +31,14 @@ source/
   SANE.h / SANE.cpp   iPlug2 plugin class and UI
   dsp/analysis/       analysis in plain C++ (no framework), unit-tested
   dsp/safety/         output guard (NaN/Inf -> silence)
-  ui/                 editor controls: spectrum overlay, delta history, colour maps, shared drawing helpers
+  ui/                 editor controls (spectrum, phase, transients, summary line, capture bar) and their
+                      plain-C++ helpers (colour maps, spectrum geometry, capture keys), unit-tested
 tests/                Catch2 tests; test signals are generated in code
 tools/                sane_analyze: offline null/passthrough checks on rendered WAVs, tap and frame dumps
 scripts/              render_check.py: headless REAPER render checks; plugin_check.py: pluginval + VST3 validator;
                       reference_check.py: numpy reimplementation of the analysis, compared frame by frame;
                       make_calibration_project.py: synthetic REAPER project with known answers;
+                      onset_check.py: scores hit detection against an isolated drum stem;
                       backup_test_audio.py: zip/restore the test songs;
                       sane_common.py / sane_audio.py: helpers the scripts share (finding sane_analyze; WAV I/O)
 external/iPlug2/      iPlug2 framework (git submodule, pinned)
