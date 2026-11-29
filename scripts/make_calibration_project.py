@@ -209,7 +209,7 @@ def project(length, notes):
         "      LASTSEL 0",
         "      DOCKED 0",
         "      BYPASS 0 0 0",
-        "      <VST \"VST3: SANE (SANE contributors)\" SANE.vst3 0 \"\" 27309826{F2AEE70D00DE4F4E536E667853616E65} \"\"",
+        "      <VST \"VST3: SANE (blaakee95)\" SANE.vst3 0 \"\" 161915486{F2AEE70D00DE4F4E4245393553616E65} \"\"",
     ] + ["        " + s for s in SANE_STATE] + [
         "      >",
         f"      FXID {guid()}",

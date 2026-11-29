@@ -1,23 +1,23 @@
 // iPlug2 plugin configuration for SANE.
-// PLUG_UNIQUE_ID and PLUG_MFR_ID are PLACEHOLDERS: choose final 4-character codes
-// before the first public release and never change them afterwards (hosts use them
-// to identify the plugin in saved projects; the VST3 class ID is built from them).
-// RELEASE BLOCKER: see .dev/docs/release-checklist.md.
+// PLUG_UNIQUE_ID and PLUG_MFR_ID are FINAL (settled 2026-11-28): never change them. Hosts use them
+// to identify the plugin in saved projects, and the VST3 class ID is built from them
+// (F2AEE70D00DE4F4E 'BE95' 'Sane'). PLUG_MFR is effectively permanent too. See
+// .dev/docs/release-checklist.md.
 
 #define PLUG_NAME "SANE"
-#define PLUG_MFR "SANE contributors"
+#define PLUG_MFR "blaakee95"
 #define PLUG_VERSION_HEX 0x00000100
 #define PLUG_VERSION_STR "0.1.0"
 #define PLUG_UNIQUE_ID 'Sane'
-#define PLUG_MFR_ID 'Snfx'
+#define PLUG_MFR_ID 'BE95'
 #define PLUG_URL_STR "https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator"
 #define PLUG_EMAIL_STR ""
-#define PLUG_COPYRIGHT_STR "Copyright (c) 2026 SANE contributors. MIT License."
+#define PLUG_COPYRIGHT_STR "Copyright (c) 2026 blaakee95. MIT License."
 #define PLUG_CLASS_NAME SANE
 
 #define BUNDLE_NAME "SANE"
-#define BUNDLE_MFR "SANEcontributors"
-#define BUNDLE_DOMAIN "com"
+#define BUNDLE_MFR "blaakee95"
+#define BUNDLE_DOMAIN "io.github"
 
 #define SHARED_RESOURCES_SUBPATH "SANE"
 

@@ -4,22 +4,20 @@ What has to be settled before the **first build leaves the VM** (a GitHub releas
 
 ## Blockers: permanent once released
 
-**Deferred (2026-11-26) until the product name is final.** The name "SANE" isn't settled, and the IDs, codes and bundle names below are best chosen together with it (the plugin code and bundle name usually derive from the name). Leave the placeholders in place until then. Working preference so far: vendor name "SANE contributors". Open questions for that decision: the 4-character manufacturer and plugin codes, and the macOS bundle domain (a reverse domain the owner controls, such as `io.github.<account>`, rather than `com.SANEcontributors`, which nobody owns).
+**IDs and names settled on 2026-11-28** (the name SANE is final; the vendor is the sole author, blaakee95). Never change them now.
 
 ### Plugin and manufacturer IDs (`config.h`)
 
-`PLUG_UNIQUE_ID 'Sane'` and `PLUG_MFR_ID 'Snfx'` are **placeholders**.
+☑ **Final:** `PLUG_UNIQUE_ID 'Sane'` and `PLUG_MFR_ID 'BE95'`.
 
-- Hosts identify the plugin by them. The VST3 class ID is built from them: the validator reports `cid = F2AEE70D00DE4F4E536E667853616E65`, whose last 8 bytes are `Snfx` and `Sane` in ASCII. AU and AAX use the codes directly.
+- Hosts identify the plugin by them. The VST3 class ID is built from them: `cid = F2AEE70D00DE4F4E4245393553616E65`, whose first 8 bytes are iPlug2's fixed prefix and whose last 8 are `BE95` and `Sane` in ASCII. AU and AAX use the codes directly. (Development builds before 2026-11-28 used the placeholder `'Snfx'`, class ID `…536E667853616E65`; only local test projects ever saved it.)
 - If they change after a release, every host treats the new build as a different plugin. Saved projects lose SANE and its settings.
 - Each is 4 ASCII characters. Apple reserves all-lowercase manufacturer codes, so the manufacturer code needs at least one uppercase letter. The plugin code only has to be unique within that manufacturer.
 - `AAX_TYPE_IDS` (`'SAN1', 'SAN2'`) are placeholders too, and matter only if an AAX build ever ships.
 
-**To do:** choose the final codes, put them in `config.h`, and remove the PLACEHOLDER comment.
-
 ### Vendor and bundle names (`config.h`)
 
-`PLUG_MFR "SANE contributors"`, `BUNDLE_MFR "SANEcontributors"` and `BUNDLE_DOMAIN "com"` give the macOS bundle ID (`com.SANEcontributors.…`) and the vendor name hosts sort by. Changing them later moves SANE in plugin browsers and, on macOS, makes it a different bundle. **To do:** confirm them.
+☑ **Final:** `PLUG_MFR "blaakee95"` (hosts show "SANE (blaakee95)"), `BUNDLE_MFR "blaakee95"` and `BUNDLE_DOMAIN "io.github"`, giving macOS bundle IDs like `io.github.blaakee95.vst3.SANE`: a domain the author controls through the GitHub account. Changing them later moves SANE in plugin browsers and, on macOS, makes it a different bundle. The copyright holder (`LICENSE`, `PLUG_COPYRIGHT_STR`, `resources/main.rc`) is blaakee95 too.
 
 ### Parameter IDs (`source/SANE.h`, `EParams`)
 
