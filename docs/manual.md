@@ -20,9 +20,13 @@ SANE checks stems against the mix they came from. Use it to find out whether a s
 
 ## Installing
 
+SANE comes as a VST3 plug-in for Windows, and as an Audio Unit (for Logic Pro) and a VST3 plug-in for macOS. Every DAW needs to be able to send a track to a plug-in's sidechain input.
+
+### Windows
+
 You need:
 - Windows 10 or 11, 64-bit.
-- A DAW that loads 64-bit VST3 plug-ins and lets you send a track to a plug-in's sidechain input.
+- A DAW that loads 64-bit VST3 plug-ins.
 - A graphics driver that supports OpenGL 2.0 or later. Almost every computer from the last ten years has one. Without it, SANE's window stays empty (see [Messages](#messages)).
 
 To install:
@@ -31,6 +35,22 @@ To install:
 3. Start your DAW and let it scan for new plug-ins.
 
 To uninstall, delete the SANE.vst3 folder.
+
+### macOS
+
+You need macOS 10.15 or later, on an Apple Silicon or Intel Mac.
+
+To install:
+1. Quit your DAW.
+2. In Finder, choose **Go > Go to Folder** and open `~/Library/Audio/Plug-Ins`. Copy **SANE.component** into its **Components** folder (this is the one Logic uses), and **SANE.vst3** into its **VST3** folder for other DAWs.
+3. The beta isn't approved by Apple yet, so macOS blocks it until you clear its download flag once. The read-me in the download has the line to paste into Terminal.
+4. Start your DAW. Logic lists SANE under **Audio Units > blaakee95**. If Logic says it failed validation, open **Logic Pro > Settings > Plug-in Manager**, select SANE and click **Reset & Rescan Selection**.
+
+**In Logic,** SANE's sidechain is the **Side Chain** menu at the top of its plug-in window: choose the track with the original mix there.
+
+To uninstall, delete SANE.component and SANE.vst3 from those folders.
+
+### Which version you have
 
 The version is shown at the top right of SANE's window. Mention it when you report a problem.
 

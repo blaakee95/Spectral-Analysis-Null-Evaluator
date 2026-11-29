@@ -35,13 +35,35 @@
         "SANE_BUILD_TESTS": "OFF",
         "SANE_BUILD_TOOLS": "OFF"
       }
+    },
+    {
+      "name": "mac-ship",
+      "inherits": "base",
+      "displayName": "macOS: the build that ships (VST3 + AU, universal, no test hooks, not deployed, with symbols)",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "10.15",
+        "CMAKE_C_FLAGS_RELEASE": "-O3 -DNDEBUG -g",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -g",
+        "CMAKE_OBJC_FLAGS_RELEASE": "-O3 -DNDEBUG -g",
+        "CMAKE_OBJCXX_FLAGS_RELEASE": "-O3 -DNDEBUG -g",
+        "SANE_BUILD_PLUGIN": "ON",
+        "SANE_TEST_HOOKS": "OFF",
+        "IPLUG_DEPLOY_PLUGINS": "OFF",
+        "SANE_BUILD_TESTS": "OFF",
+        "SANE_BUILD_TOOLS": "OFF"
+      },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
     }
   ],
   "buildPresets": [
     { "name": "tests",      "configurePreset": "tests" },
     { "name": "vs-debug",   "configurePreset": "vs", "configuration": "Debug" },
     { "name": "vs-release", "configurePreset": "vs", "configuration": "Release" },
-    { "name": "vs-ship",    "configurePreset": "vs-ship", "configuration": "Release" }
+    { "name": "vs-ship",    "configurePreset": "vs-ship", "configuration": "Release" },
+    { "name": "mac-ship",   "configurePreset": "mac-ship" }
   ],
   "testPresets": [
     { "name": "tests",    "configurePreset": "tests", "output": { "outputOnFailure": true } },

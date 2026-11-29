@@ -19,6 +19,10 @@ What has to be settled before the **first build leaves the VM** (a GitHub releas
 
 ☑ **Final:** `PLUG_MFR "blaakee95"` (hosts show "SANE (blaakee95)"), `BUNDLE_MFR "blaakee95"` and `BUNDLE_DOMAIN "io.github"`, giving macOS bundle IDs like `io.github.blaakee95.vst3.SANE`: a domain the author controls through the GitHub account. Changing them later moves SANE in plugin browsers and, on macOS, makes it a different bundle. The copyright holder (`LICENSE`, `PLUG_COPYRIGHT_STR`, `resources/main.rc`) is blaakee95 too.
 
+### Audio Unit codes (`resources/SANE-AU-Info.plist.in`)
+
+The macOS Audio Unit is `aufx` / `Sane` / `BE95` (type, subtype, manufacturer), the same codes as `PLUG_UNIQUE_ID` and `PLUG_MFR_ID`, with bundle ID `io.github.blaakee95.audiounit.SANE`. Logic stores them in saved projects, so they're permanent from the first Mac build a tester gets. The plist's version comes from `project(SANE VERSION …)`.
+
 ### Parameter IDs (`source/SANE.h`, `EParams`)
 
 iPlug2 uses each parameter's index as its VST3 parameter ID (`kParamDeltaMode` is ID 0, `kParamView` is ID 1, `kParamStereo` is ID 2), and saved state and automation refer to those IDs. After a release, **only append** parameters. Never reorder, remove or change the meaning of one.
@@ -35,6 +39,7 @@ Every build that leaves the VM, beta builds included.
 - [ ] Unit tests pass, and the render checks (all three in `CLAUDE.md`) print `RESULT: PASS`. These run on the dev build, which has the test hooks they need.
 - [ ] `python scripts/make_release.py --feedback "<where testers send reports>"` prints `RESULT: PASS`. It builds the `vs-ship` preset (Release, `SANE_TEST_HOOKS=OFF`, not deployed over the dev build, with debug symbols), checks that the version in `config.h` matches `CMakeLists.txt` and that the binary has no test hook, and writes `local/release/SANE-<version>-<label>-win64.zip` (the bundle without its `.pdb`, a read-me with install steps and the feedback line, the manual, `LICENSE` and `THIRD_PARTY_NOTICES.md`), and the debug symbols beside it as `SANE-<version>-<label>-win64.pdb`.
 - [ ] `python scripts/plugin_check.py --plugin build/vs-ship/out/SANE.vst3` prints `RESULT: PASS`: the validators on the exact binary that ships.
+- [ ] **Mac build:** pushing the `beta-v<version>` tag runs the *Mac build* workflow on GitHub Actions (unit tests on macOS, `make_release.py`, then Apple's `auval` on the Audio Unit). It must pass. Download both artifacts from the run: `SANE-<version>-<label>-mac` (for testers) and `…-mac-symbols` (keep). The repository secret `SANE_BETA_FEEDBACK` holds the read-me's feedback line; without it the read-me says *TEST BUILD*. The Mac build is signed ad hoc, not notarized, so its read-me tells testers how to clear macOS's download block.
 - [ ] `THIRD_PARTY_NOTICES.md` covers everything in the build.
 - [ ] Keep `local/release/SANE-<version>-<label>-win64.pdb` (written beside the zip) outside the repo, with the zip: the debug symbols turn a tester's crash report into lines of code, and only match that exact build. Don't hand them out. Tag the commit with the version it ships: `git tag -a beta-v<version>` (`beta-v0.1.0`, `beta-v0.1.1`, …), matching `PLUG_VERSION_STR` and the label in the editor, then `git push origin beta-v<version>`.
 

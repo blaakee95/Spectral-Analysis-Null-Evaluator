@@ -1,6 +1,6 @@
 # SANE: Spectral Analysis Null Evaluator
 
-An open-source (MIT) VST3 plugin for Windows that checks stems against the mix they came from. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they? SANE measures; it doesn't change the audio.
+An open-source (MIT) plugin that checks stems against the mix they came from: VST3 for Windows, and Audio Unit (for Logic) and VST3 for macOS. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they? SANE measures; it doesn't change the audio.
 
 **Status: beta** (tag `beta-v0.1.1`). The plugin passes its main input through unchanged (only NaN/Inf samples are silenced) and compares the stems against the reference in three views, each with a history strip:
 
@@ -76,6 +76,8 @@ cd external/iPlug2/Dependencies/IPlug && ./download-vst3-sdk.sh v3.8.1_build_84 
 cmake --preset vs
 cmake --build --preset vs-release --target SANE-vst3
 ```
+
+**Plugin (macOS: Audio Unit and VST3):** built by GitHub Actions (`.github/workflows/mac-build.yml`), because development happens in a Windows VM. On a Mac with Xcode's command-line tools, CMake and Ninja, after fetching the VST3 SDK as above: `cmake --preset mac-ship && cmake --build --preset mac-ship`.
 
 That development build includes test hooks. The build handed to anyone else comes from `python scripts/make_release.py`, which uses the `vs-ship` preset; see [.dev/docs/release-checklist.md](.dev/docs/release-checklist.md).
 

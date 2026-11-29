@@ -1,0 +1,77 @@
+# Builds SANE for macOS (Audio Unit for Logic, and VST3) on GitHub's Mac runners: the dev VM is
+# Windows and can't. Runs the unit tests, builds and packages with scripts/make_release.py, then
+# validates the Audio Unit with Apple's auval (what Logic runs when it scans plug-ins).
+#
+# Artifacts: SANE-<version>-<label>-mac (the zip for testers) and SANE-<version>-<label>-mac-symbols
+# (the .dSYMs: keep them, don't hand them out).
+#
+# The read-me's feedback line comes from the repository secret SANE_BETA_FEEDBACK, so the address
+# never goes into the repo. Without the secret, the build is marked as a test build.
+#
+# Runs: by hand (Actions > Mac build > Run workflow), on pushes to branches named mac-*, and for
+# every beta-v* tag.
+
+name: Mac build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["mac-*"]
+    tags: ["beta-v*"]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Tools
+        run: brew list ninja >/dev/null 2>&1 || brew install ninja
+
+      - name: VST3 SDK
+        working-directory: external/iPlug2/Dependencies/IPlug
+        run: ./download-vst3-sdk.sh v3.8.1_build_84
+
+      - name: Unit tests
+        run: |
+          cmake --preset tests
+          cmake --build --preset tests -j 4
+          ctest --preset tests
+
+      - name: Build and package
+        env:
+          FEEDBACK: ${{ secrets.SANE_BETA_FEEDBACK }}
+        run: |
+          if [ -z "$FEEDBACK" ]; then
+            FEEDBACK="TEST BUILD, not for testers: the SANE_BETA_FEEDBACK secret isn't set."
+          fi
+          python3 scripts/make_release.py --feedback "$FEEDBACK"
+
+      - name: Validate the Audio Unit (auval)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          ditto build/mac-ship/out/SANE.component ~/Library/Audio/Plug-Ins/Components/SANE.component
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -a | grep -i "BE95" || true
+          auval -strict -v aufx Sane BE95
+
+      - name: Name the artifacts
+        id: names
+        run: |
+          zip=$(ls local/release/*-mac.zip)
+          echo "app=$(basename "$zip" .zip)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.names.outputs.app }}
+          path: local/release/*-mac.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.names.outputs.app }}-symbols
+          path: local/release/*-mac-symbols.zip
+          if-no-files-found: error

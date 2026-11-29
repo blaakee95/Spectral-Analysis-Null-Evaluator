@@ -45,6 +45,7 @@ SANE_REAPER="C:/.DEV/REAPER/reaper.exe" python scripts/render_check.py "local/te
 
 ## Gotchas
 
+- **macOS builds only happen on GitHub Actions** (`.github/workflows/mac-build.yml`; see `.dev/docs/dev-environment.md`). Code in `source/` must compile with Apple clang as well as MSVC; the workflow's unit tests and `auval` are the only Mac checks.
 - **Close REAPER before building the plugin.** A running REAPER locks `SANE.vst3`, and the build fails in its post-build step with `MSB3073`. Ask the user to close it; don't kill their REAPER.
 - **SANE's pin mapping in REAPER must stay at the default.** A scrambled pin map once made SANE pass stems R on both channels and compare stems against stems. `render_check.py` checks for this.
 - Git Bash heredocs can mangle backslashes. Put Python with regexes or Windows paths in a file rather than inline.

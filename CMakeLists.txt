@@ -4,10 +4,10 @@ project(SANE VERSION 0.1.1 LANGUAGES C CXX)
 
 set(SANE_IPLUG2_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/iPlug2")
 
-# The plugin is built by default on Windows (the dev VM), where it is the main target.
-# Elsewhere (WSL/Linux) the default is the DSP tests only; pass -DSANE_BUILD_PLUGIN=ON
-# to build a Linux VST3 once iPlug2's Linux dev packages are installed.
-if(WIN32 AND EXISTS "${SANE_IPLUG2_DIR}/iPlug2.cmake")
+# The plugin is built by default on Windows (the dev VM: VST3) and macOS (VST3 and AU, built by
+# GitHub Actions). Elsewhere (WSL/Linux) the default is the DSP tests only; pass
+# -DSANE_BUILD_PLUGIN=ON to build a Linux VST3 once iPlug2's Linux dev packages are installed.
+if((WIN32 OR APPLE) AND EXISTS "${SANE_IPLUG2_DIR}/iPlug2.cmake")
     set(_sane_plugin_default ON)
 else()
     set(_sane_plugin_default OFF)
@@ -73,6 +73,10 @@ endif()
 # Plugin (iPlug2)
 # ---------------------------------------------------------------------------
 if(SANE_BUILD_PLUGIN)
+    set(_sane_formats VST3)
+    if(APPLE)
+        list(APPEND _sane_formats AU) # Logic and other Audio Unit hosts
+    endif()
     iplug_add_plugin(SANE
         SOURCES
             source/SANE.cpp
@@ -95,11 +99,23 @@ if(SANE_BUILD_PLUGIN)
             resources/resource.h
         RESOURCES
             resources/fonts/Roboto-Regular.ttf
-        FORMATS VST3
+        FORMATS ${_sane_formats}
         LINK sane_dsp)
-    if(SANE_TEST_HOOKS)
-        target_compile_definitions(SANE-vst3 PRIVATE SANE_TEST_HOOKS)
-    endif()
+    foreach(_fmt ${_sane_formats})
+        string(TOLOWER ${_fmt} _target_suffix)
+        if(SANE_TEST_HOOKS)
+            target_compile_definitions(SANE-${_target_suffix} PRIVATE SANE_TEST_HOOKS)
+        endif()
+        if(APPLE)
+            # Info.plists come from templates, so their versions follow project(): the AU's version
+            # integer is 0xMMmmpp, the same encoding as PLUG_VERSION_HEX in config.h.
+            math(EXPR SANE_VERSION_INT "(${PROJECT_VERSION_MAJOR} << 16) | (${PROJECT_VERSION_MINOR} << 8) | ${PROJECT_VERSION_PATCH}")
+            math(EXPR SANE_VERSION_HEX "${SANE_VERSION_INT}" OUTPUT_FORMAT HEXADECIMAL)
+            set(_plist "${CMAKE_BINARY_DIR}/plist/SANE-${_fmt}-Info.plist")
+            configure_file(resources/SANE-${_fmt}-Info.plist.in "${_plist}" @ONLY)
+            set_target_properties(SANE-${_target_suffix} PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${_plist}")
+        endif()
+    endforeach()
 endif()
 
 # ---------------------------------------------------------------------------
