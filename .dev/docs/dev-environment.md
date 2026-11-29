@@ -295,6 +295,17 @@ The first run fetches both tools into `local/tools/` (git-ignored): pluginval's 
 
 Run it after changes to the plugin class (`source/SANE.*`), its parameters, buses or state, or the editor's lifetime. It doesn't need REAPER closed, but it does need a built plugin, so close REAPER for the build.
 
+### Tested hosts
+
+Which DAWs a shipped build has been run in, by hand, outside the automated checks. The render checks only drive REAPER in this VM, and pluginval loads the plugin like a host but routes nothing, so this is the only record of real sidechain routing in other hosts. Add a row whenever a build is tried in a host; leave a field blank rather than guess.
+
+| Build | Host | Windows | Machine | Display scaling | What was checked | Date |
+|---|---|---|---|---|---|---|
+| every dev build | REAPER (`C:\.DEV\REAPER`) | 11 (this VM) | VM, Mesa software OpenGL | | render checks and calibration project | ongoing |
+| 0.1.1 beta | Ableton Live | 10 | real hardware | | loaded, sidechain routed, working (user's report) | 2026-11-29 |
+
+Not tried yet: Cubase, Studio One, Bitwig, FL Studio, Pro Tools (no AAX build). High display scaling (150% or more) hasn't been recorded on any host.
+
 ### Independent reference: numpy
 
 `scripts/reference_check.py` reimplements the spectrum analysis in numpy from `metrics.md` and compares every frame with SANE's (`sane_analyze frames`). It needs numpy (`python -m pip install numpy`) and a Release `sane_analyze`; no REAPER.
