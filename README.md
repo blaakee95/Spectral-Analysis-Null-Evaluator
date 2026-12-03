@@ -2,31 +2,45 @@
 
 An open-source (MIT) plugin that checks stems against the mix they came from: VST3 for Windows, and Audio Unit (for Logic) and VST3 for macOS. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they? SANE measures; it doesn't change the audio.
 
-**Download:** get the zip for Windows or macOS from the [releases page](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/releases). *Read me first.txt* inside it has the install steps, and the [user manual](docs/manual.md) explains setup and the views.
+**Getting Started:** 
+
+1. Download the zip for Windows or macOS from the [releases page](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/releases).
+2. Extract the VST3/AU into the folder your DAW tracks for plugins.
+3. Search for "SANE" inside your DAW's browser. If it does not show up initially, try a plugin re-scan.
+4. Attach plugin to stem bus and sidechain the reference track.
+5. Reference [user manual](docs/manual.md) for more details on the views and controls.
+
+**Example: REAPER/Ableton Live 12 default VST3 Path**
+Windows: C:\Program Files\Common Files\VST3
+Mac: /Library/Audio/Plug-Ins/VST3
+
+Additional setup information available in *Read me first.txt* and [user manual](docs/manual.md) if needed.
 
 **Found a bug, or have a question?** [Open an issue](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/issues) with your DAW, your OS and the version shown at the top right of SANE's window.
 
-**Status: beta** (0.1.2). Tried in REAPER and Ableton Live 12 on Windows. The macOS build passes Apple's Audio Unit validation but hasn't been tried in Logic yet, and it isn't notarized, so macOS blocks it until you run the one Terminal line in the read-me.
+**Status: beta** (0.1.2). Tried in REAPER and Ableton Live 12 on Windows. The macOS build passes Apple's Audio Unit validation but hasn't been verified in Logic yet, and it isn't notarized, so macOS blocks it until you run the one Terminal line in the read-me.
 
-The plugin passes its main input through unchanged (only NaN/Inf samples are silenced) and compares the stems against the reference in three views, each with a history strip:
+SANE compares the stems vs reference in three views which share a history strip:
 
-- **Spectrum:** red where the stems are louder, blue where they're quieter, with switches to the null residual and the stem fit.
-- **Phase:** phase and coherence by frequency, plus the timing offset and polarity.
-- **Transients:** attack envelopes, with each hit's attack difference and pre-echo.
+- **Spectrum:** Red/blue areas show where stems are louder/quieter vs reference. Spectrum also includes null residual and stem fit view modes.
+- **Phase:** Phase and coherence by frequency. Timing offset and polarity.
+- **Transients:** Attack envelopes, with each hit's attack difference and pre-echo.
 
-A **summary line** above the views gives the broadband figures: level, what's left over, stem fit, timing offset and polarity. A **Mid/Side** switch moves every view between the mono sum and the stereo difference. **Capture** freezes the last 30 s into a snapshot you can play, scrub, zoom into and step through (A / D: a spectrum frame at a time, or a hit at a time in the Transients view; Shift for five), while the mouse stays free to hover. The same views also check a single stem (or a few) against the mix: how much of the mix it is, and whether it holds all of its own sound and nothing else. See the [user manual](docs/manual.md).
+A **summary line** above the views gives the broadband figures: level, left-over (think residual but a bit more general depending on what's in your stem bus), stem fit, timing offset and polarity. **Mid/Side** switch moves every view between the mono sum and the stereo difference. **Capture** freezes the last 30 s into a snapshot you can play, scrub, zoom into and step through while the mouse stays free to hover. Walk through the snapshot timeline with A/D keys: 1x spectrum frame at a time, or 1x hit at a time in the Transients view; hold Shift for 5x step. The same views also check a single stem (or a few) against the mix: how much of the mix it is, and whether it holds all of its own sound and nothing else. See the [user manual](docs/manual.md).
 
-Built with [iPlug2](https://github.com/iPlug2/iPlug2) and the Steinberg VST3 SDK. Both are permissively licensed, so SANE can stay MIT. See `THIRD_PARTY_NOTICES.md`.
+Built with [iPlug2](https://github.com/iPlug2/iPlug2) and the Steinberg VST3 SDK. See `THIRD_PARTY_NOTICES.md`.
 
 ## DAW setup
 
-SANE compares two signals: the **summed stems** (its main input) and the **reference mix** (its sidechain input).
+Should show up as **SANE** by **blaakee95** in your DAW's plugin browser.
 
-1. Route all stem tracks to one **group/bus** track and insert SANE on it, **first in the chain**. Leave the group fader at unity.
+SANE compares two signals: **summed stems** (main input) and the **reference mix** (sidechain).
+
+1. Route all stem tracks to a **group/bus** track and insert SANE on it, **first in the chain**. Leave the group fader at unity.
 2. Put the reference master/main mix on its own audio track and route that track to **SANE's sidechain input**.
 3. Don't also send the reference track to the master bus, or you'll hear it doubled.
 
-DAWs list it as **SANE** by **blaakee95**. DAW latency compensation keeps the two signals aligned. On the bus, SANE sees the stems' sum, so it tells you *that* they deviate from the reference, not *which* stem does. To check one stem, insert SANE on that stem's track instead (see the manual's "Checking a single stem").
+On the bus, SANE sees the stems' sum, so it tells you *that* they deviate from the reference, not *which* stem does. To check one stem, insert SANE on that stem's track instead (see the manual's "Checking a single stem").
 
 ## Repository layout
 
