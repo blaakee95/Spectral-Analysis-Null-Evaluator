@@ -131,6 +131,6 @@ The plugins are written to `build/mac-ship/out`.
 
 For the development setup, debugging and testing in a DAW, see [.dev/docs/dev-environment.md](.dev/docs/dev-environment.md).
 
-## Licence
+## License
 
 MIT. See `LICENSE`. Third-party components and their licences are in `THIRD_PARTY_NOTICES.md`.
