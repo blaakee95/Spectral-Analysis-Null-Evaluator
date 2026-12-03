@@ -1,6 +1,6 @@
 # SANE: Spectral Analysis Null Evaluator
 
-An open-source (MIT) plugin that checks stems against the mix they came from: VST3 for Windows, and Audio Unit (for Logic) and VST3 for macOS. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they? SANE measures; it doesn't change the audio.
+Sanity check your stems: evaluate stem frequency, phase and transient response against the reference.
 
 **Getting Started:** 
 
