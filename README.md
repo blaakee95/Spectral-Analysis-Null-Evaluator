@@ -30,7 +30,7 @@ Additional setup information available in *Read me first.txt* and [user manual](
 
 ## Overview
 
-**Status: beta** (0.1.2). Tried in REAPER and Ableton Live 12 on Windows. The macOS build passes Apple's Audio Unit validation but hasn't been verified in Logic yet, and it isn't notarized, so macOS blocks it until you run the one Terminal line in the read-me.
+**Status: beta** (0.1.2). Tried in REAPER and Ableton Live 12 on Windows. The macOS build passes Apple's Audio Unit validation but hasn't been verified in Logic yet, and it isn't notarized, so macOS blocks it until you run the one Terminal line in the .zip read-me.
 
 SANE compares the stems vs reference in three views, each with a history strip:
 
@@ -38,7 +38,13 @@ SANE compares the stems vs reference in three views, each with a history strip:
 - **Phase:** Phase and coherence by frequency. Timing offset and polarity.
 - **Transients:** Attack envelopes, with each hit's attack difference and pre-echo.
 
-A **summary line** above the views gives the broadband figures: level, left-over (think residual but a bit more general depending on what's in your stem bus), stem fit, timing offset and polarity. **Mid/Side** switch moves every view between the mono sum and the stereo difference. **Capture** freezes the last 30 s into a snapshot you can play, scrub, zoom into and step through while the mouse stays free to hover. Walk through the snapshot timeline with A/D keys: 1x spectrum frame at a time, or 1x hit at a time in the Transients view; hold Shift for 5x step. The same views also check a single stem (or a few) against the mix: how much of the mix it is, and whether it holds all of its own sound and nothing else. See the [user manual](docs/manual.md).
+A **summary line** above the views gives the broadband figures: level, left-over, stem fit, timing offset and polarity.\
+\
+**Mid/Side**: switch views between the mono sum and the stereo difference.\
+\
+**Capture**: freeze the last 30 s into a snapshot you can play, scrub, zoom in and step through while the mouse stays free to hover. Walk through a snapshot with A/D keys: 1x spectrum frame per step, or 1x hit per step in the Transients view; hold Shift for 5x step.\
+\
+You can also check a single stem (or a partial sum) against the mix: how much of the mix it is, and whether it holds all of its own sound and nothing else. See the [user manual](docs/manual.md).
 
 Built with [iPlug2](https://github.com/iPlug2/iPlug2) and the Steinberg VST3 SDK. See `THIRD_PARTY_NOTICES.md`.
 
