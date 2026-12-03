@@ -2,21 +2,32 @@
 
 Sanity check your stems: evaluate stem frequency, phase and transient response against the reference.
 
-**Getting Started:** 
+## Getting Started 
 
-1. Download the zip for Windows or macOS from the [releases page](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/releases).
-2. Extract the VST3/AU into the folder your DAW tracks for plugins.
-3. Search for "SANE" inside your DAW's browser. If it does not show up initially, try a plugin re-scan.
-4. Attach plugin to stem bus and sidechain the reference track.
-5. Reference [user manual](docs/manual.md) for more details on the views and controls.
+- Download the zip for Windows or macOS from the [releases page](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/releases).
+- Extract supported format into your DAW plugin folder (defaults below):
+```
+VST3 [REAPER, FL Studio, Cubase, Ableton, etc.]
 
-**Example: REAPER/Ableton Live 12 default VST3 Path**
 Windows: C:\Program Files\Common Files\VST3
 Mac: /Library/Audio/Plug-Ins/VST3
+```
+```
+AU [Logic]
+
+Mac: /Library/Audio/Plug-Ins/Components
+```
+- Search for "SANE" inside the DAW plugin browser. If it does not show up initially, try a plugin re-scan.
+- Attach plugin to stem bus and sidechain the reference track.
+- Reference [user manual](docs/manual.md) for more details on the views and controls.
+
+
 
 Additional setup information available in *Read me first.txt* and [user manual](docs/manual.md) if needed.
 
 **Found a bug, or have a question?** [Open an issue](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/issues) with your DAW, your OS and the version shown at the top right of SANE's window.
+
+## Overview
 
 **Status: beta** (0.1.2). Tried in REAPER and Ableton Live 12 on Windows. The macOS build passes Apple's Audio Unit validation but hasn't been verified in Logic yet, and it isn't notarized, so macOS blocks it until you run the one Terminal line in the read-me.
 
