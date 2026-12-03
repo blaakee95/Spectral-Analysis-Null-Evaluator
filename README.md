@@ -32,8 +32,6 @@ Reference [user manual](docs/manual.md) for more details on the views and contro
 
 ## Overview
 
-**Status: beta** (0.1.2). Tried in REAPER and Ableton Live 12 on Windows. The macOS build passes Apple's Audio Unit validation but hasn't been verified in Logic yet, and it isn't notarized, so macOS blocks it until you run the one Terminal line in the .zip read-me.
-
 SANE compares the stems vs reference in three views, each with a history strip:
 
 - **Spectrum:** Red/blue areas show where stems are louder/quieter vs reference. Spectrum also includes null residual and stem fit view modes.
@@ -47,6 +45,8 @@ A **summary line** above the views gives the broadband figures: level, left-over
 **Capture**: freeze the last 30 s into a snapshot you can play, scrub, zoom in and step through while the mouse stays free to hover. Walk through a snapshot with A/D keys: 1x spectrum frame per step, or 1x hit per step in the Transients view; hold Shift for 5x step.\
 \
 You can also check a single stem (or a partial sum) against the mix: how much of the mix it is, and whether it holds all of its own sound and nothing else. See the [user manual](docs/manual.md).
+
+**Status: beta** (0.1.2). Tried in REAPER and Ableton Live 12 on Windows. The macOS build passes Apple's Audio Unit validation but hasn't been verified in Logic yet, and it isn't notarized, so macOS blocks it until you run the one Terminal line in the .zip read-me.
 
 Built with [iPlug2](https://github.com/iPlug2/iPlug2) and the Steinberg VST3 SDK. See `THIRD_PARTY_NOTICES.md`.
 
