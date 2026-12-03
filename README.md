@@ -4,8 +4,14 @@ Sanity check your stems: evaluate stem frequency, phase and transient response a
 
 ## Getting Started 
 
-- Download the zip for Windows or macOS from the [releases page](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/releases).
-- Extract supported format into your DAW plugin folder (defaults below):
+<sub> ***macOS only**: run the Terminal line in the .zip *Read me first.txt* before opening your DAW, or macOS blocks SANE.</sub>
+
+- Download the .zip for Windows or macOS from the [releases page](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/releases)
+- Extract supported format into your DAW plugin folder (defaults below)
+- Search for "SANE" inside the DAW plugin browser (re-scan plugins if needed)
+- Attach SANE to stem bus and sidechain reference track
+
+**VST3/AU Default Folder Path**
 ```
 VST3 [REAPER, FL Studio, Cubase, Ableton, etc.]
 
@@ -17,14 +23,8 @@ AU [Logic]
 
 Mac: ~/Library/Audio/Plug-Ins/Components
 ```
-*Mac only*: run the Terminal line in *Read me first.txt* before opening your DAW, or macOS blocks SANE.
-- Search for "SANE" inside the DAW plugin browser. If it does not show up initially, try a plugin re-scan.
-- Attach plugin to stem bus and sidechain the reference track.
-- Reference [user manual](docs/manual.md) for more details on the views and controls.
 
-
-
-Additional setup information available in *Read me first.txt* and [user manual](docs/manual.md) if needed.
+Reference [user manual](docs/manual.md) for more details on the views and controls.
 
 **Found a bug, or have a question?** [Open an issue](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/issues) with your DAW, your OS and the version shown at the top right of SANE's window.
 
