@@ -8,7 +8,7 @@
 	<key>CFBundleExecutable</key>
 	<string>SANE</string>
 	<key>CFBundleGetInfoString</key>
-	<string>SANE v@PROJECT_VERSION@ Copyright (c) 2026 blaakee95. MIT License.</string>
+	<string>SANE v@PROJECT_VERSION@ Copyright (c) 2026 Blake Edens. MIT License.</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.blaakee95.vst3.SANE</string>
 	<key>CFBundleInfoDictionaryVersion</key>

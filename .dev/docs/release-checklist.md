@@ -17,7 +17,7 @@ What has to be settled before the **first build leaves the VM** (a GitHub releas
 
 ### Vendor and bundle names (`config.h`)
 
-☑ **Final:** `PLUG_MFR "blaakee95"` (hosts show "SANE (blaakee95)"), `BUNDLE_MFR "blaakee95"` and `BUNDLE_DOMAIN "io.github"`, giving macOS bundle IDs like `io.github.blaakee95.vst3.SANE`: a domain the author controls through the GitHub account. Changing them later moves SANE in plugin browsers and, on macOS, makes it a different bundle. The copyright holder (`LICENSE`, `PLUG_COPYRIGHT_STR`, `resources/main.rc`) is blaakee95 too.
+☑ **Final:** `PLUG_MFR "blaakee95"` (hosts show "SANE (blaakee95)"), `BUNDLE_MFR "blaakee95"` and `BUNDLE_DOMAIN "io.github"`, giving macOS bundle IDs like `io.github.blaakee95.vst3.SANE`: a domain the author controls through the GitHub account. Changing them later moves SANE in plugin browsers and, on macOS, makes it a different bundle. The copyright holder (`LICENSE`, `PLUG_COPYRIGHT_STR`, `resources/main.rc`, the `Info.plist` templates) is Blake Edens, the author's name; the vendor name stays blaakee95.
 
 ### Audio Unit codes (`resources/SANE-AU-Info.plist.in`)
 

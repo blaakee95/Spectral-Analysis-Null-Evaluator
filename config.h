@@ -15,7 +15,7 @@
 #define PLUG_MFR_ID 'BE95'
 #define PLUG_URL_STR "https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator"
 #define PLUG_EMAIL_STR ""
-#define PLUG_COPYRIGHT_STR "Copyright (c) 2026 blaakee95. MIT License."
+#define PLUG_COPYRIGHT_STR "Copyright (c) 2026 Blake Edens. MIT License."
 #define PLUG_CLASS_NAME SANE
 
 #define BUNDLE_NAME "SANE"

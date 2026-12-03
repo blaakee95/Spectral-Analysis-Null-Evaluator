@@ -211,7 +211,7 @@ BEGIN
             VALUE "InternalName", "SANE"
             VALUE "ProductName", "SANE"
             VALUE "CompanyName", "blaakee95"
-            VALUE "LegalCopyright", "Copyright (c) 2026 blaakee95. MIT License."
+            VALUE "LegalCopyright", "Copyright (c) 2026 Blake Edens. MIT License."
             VALUE "LegalTrademarks", "VST is a trademark of Steinberg Media Technologies GmbH, Audio Unit is a trademark of Apple, Inc."
         END
     END
