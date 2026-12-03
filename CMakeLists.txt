@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SANE VERSION 0.1.1 LANGUAGES C CXX)
+project(SANE VERSION 0.1.2 LANGUAGES C CXX)
 
 set(SANE_IPLUG2_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/iPlug2")
 

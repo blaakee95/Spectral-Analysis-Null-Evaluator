@@ -42,7 +42,7 @@ Requires Windows 10/11 **Pro, Enterprise or Education** on the host (Hyper-V isn
    - CMake 3.25 or newer (standalone, or the one bundled with Visual Studio). `CMakePresets.json` uses preset version 6, which needs 3.25.
    - Git for Windows (includes Git Bash, needed for iPlug2's download scripts).
    - Python 3.12 or newer, for `scripts/` (render checks, backups).
-   - GitHub CLI (`gh`), to sign in to the private repo and download Mesa.
+   - GitHub CLI (`gh`), to sign in to GitHub and download Mesa.
    - Optional: Ninja.
 
    The runbook has the `winget` commands for all of these.
@@ -66,7 +66,7 @@ git submodule update --init
 
 The examples in this guide use `C:\dev\SANE` and `C:\dev\reaper`. This VM actually uses `C:\.DEV\repos\Spectral-Analysis-Null-Evaluator` and `C:\.DEV\REAPER` (see the runbook). Use whichever paths you chose.
 
-The repo is private, so the VM needs GitHub credentials. Give it a **fine-grained personal access token scoped to this one repository** (Contents: read/write), not your main login. If the VM is ever compromised, only this repo is exposed, and you can revoke the token on its own.
+Cloning needs no sign-in, but pushing does. Give the VM a **fine-grained personal access token scoped to this one repository** (Contents: read/write), not your main login. If the VM is ever compromised, only this repo is exposed, and you can revoke the token on its own.
 
 ## Building the plugin (in the VM)
 
@@ -162,7 +162,7 @@ python scripts\render_check.py "local\test-audio\hangar-18\Hangar 18.rpp"
 
 `restore` checks the zip's checksums before unpacking, so a damaged download is refused with the bad file named. It won't overwrite songs that already exist unless you pass `--force`. It copies the settings into the folder of `SANE_REAPER` (or `--reaper-dir`), keeping each replaced file as `<name>.before-restore`. It refuses while REAPER is running, because REAPER rewrites its settings when it exits. `--skip-reaper` restores only the songs. Both render checks should print `RESULT: PASS`.
 
-The test songs are commercial music, so they never go in the git repo. That includes Git LFS: the repo is meant to become public, and files in its history can't be removed without rewriting it.
+The test songs are commercial music, so they never go in the git repo. That includes Git LFS: the repo is public, and files in its history can't be removed without rewriting it.
 
 ### Test songs
 
@@ -299,7 +299,7 @@ Run it after changes to the plugin class (`source/SANE.*`), its parameters, buse
 
 The VM can't build for macOS, so `.github/workflows/mac-build.yml` does it on a GitHub-hosted Mac (`macos-15`). It runs the unit tests (the `tests` preset), builds the `mac-ship` preset (Ninja, Release, universal arm64 + x86_64, macOS 10.15 and up, no test hooks, with symbols), packages with `make_release.py` (ad-hoc signing, dSYMs, the Mac read-me), and validates the Audio Unit with `auval -strict -v aufx Sane BE95`, the check Logic runs on new plug-ins. The zip and the symbols are the run's artifacts.
 
-It runs by hand (*Actions > Mac build > Run workflow*), on pushes to branches named `mac-*`, and for every `beta-v*` tag. The repo is private, so runs use the account's Actions minutes, and Mac minutes count ten times. The Info.plists are templates (`resources/SANE-*-Info.plist.in`), configured by `CMakeLists.txt` so their versions follow `project()`.
+It runs by hand (*Actions > Mac build > Run workflow*), on pushes to branches named `mac-*`, and for every `beta-v*` tag. Runs are free while the repo is public; in a private repo they use the account's Actions minutes, and Mac minutes count ten times. Artifacts of a public repo can be downloaded by anyone signed in to GitHub, so nothing private may go into a build. The Info.plists are templates (`resources/SANE-*-Info.plist.in`), configured by `CMakeLists.txt` so their versions follow `project()`.
 
 Neither pluginval nor the render checks run on macOS: `auval` and a tester's Logic are the Mac's only host checks so far.
 

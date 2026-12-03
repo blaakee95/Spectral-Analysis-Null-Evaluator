@@ -73,7 +73,7 @@ python -m pip install --user numpy
 **Done when:** all four print versions and `python -c "import numpy"` succeeds. Take a checkpoint (e.g. `toolchain-clean`).
 
 ## 3. GitHub access — *User*
-The repository is private. Create a **fine-grained personal access token scoped to this one repository** (Contents: read/write), not your main login. See [dev-environment.md, "Getting the code into the VM"](dev-environment.md#getting-the-code-into-the-vm) for why. Then in the VM:
+Cloning is open to anyone, but pushing needs a sign-in. Create a **fine-grained personal access token scoped to this one repository** (Contents: read/write), not your main login. See [dev-environment.md, "Getting the code into the VM"](dev-environment.md#getting-the-code-into-the-vm) for why. Then in the VM:
 
 ```bash
 gh auth login     # GitHub.com → HTTPS → "Authenticate Git with your GitHub credentials": Yes → Paste an authentication token

@@ -2,7 +2,13 @@
 
 An open-source (MIT) plugin that checks stems against the mix they came from: VST3 for Windows, and Audio Unit (for Logic) and VST3 for macOS. Its main use is quality-checking stem separation: do the stems sum back to the master, and where don't they? SANE measures; it doesn't change the audio.
 
-**Status: beta** (tag `beta-v0.1.1`). The plugin passes its main input through unchanged (only NaN/Inf samples are silenced) and compares the stems against the reference in three views, each with a history strip:
+**Download:** get the zip for Windows or macOS from the [releases page](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/releases). *Read me first.txt* inside it has the install steps, and the [user manual](docs/manual.md) explains setup and the views.
+
+**Found a bug, or have a question?** [Open an issue](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/issues) with your DAW, your OS and the version shown at the top right of SANE's window.
+
+**Status: beta** (0.1.2). Tried in REAPER and Ableton Live 12 on Windows. The macOS build passes Apple's Audio Unit validation but hasn't been tried in Logic yet, and it isn't notarized, so macOS blocks it until you run the one Terminal line in the read-me.
+
+The plugin passes its main input through unchanged (only NaN/Inf samples are silenced) and compares the stems against the reference in three views, each with a history strip:
 
 - **Spectrum:** red where the stems are louder, blue where they're quieter, with switches to the null residual and the stem fit.
 - **Phase:** phase and coherence by frequency, plus the timing offset and polarity.
@@ -85,4 +91,4 @@ Plugin development happens in an isolated Hyper-V VM. See [.dev/docs/dev-environ
 
 ## Licence
 
-MIT. See `LICENSE`. Third-party components and their licences are listed in `THIRD_PARTY_NOTICES.md`.
+MIT. See `LICENSE`. Third-party components and their licences are in `THIRD_PARTY_NOTICES.md`.

@@ -1,6 +1,6 @@
 # SANE user manual
 
-_Beta. This manual describes SANE as of its first beta, and grows with it._
+_Beta. This manual grows with SANE._
 
 SANE checks stems against the mix they came from. Use it to find out whether a set of stems (from a stem separator, or exported from a session) adds back up to the original mix, and where it doesn't.
 
@@ -38,7 +38,7 @@ To uninstall, delete the SANE.vst3 folder.
 
 ### macOS
 
-You need macOS 10.15 or later, on an Apple Silicon or Intel Mac.
+You need macOS 10.15 or later, on an Apple Silicon or Intel Mac. The Mac version hasn't been tried in Logic yet, so reports are especially welcome.
 
 To install:
 1. Quit your DAW.
@@ -52,7 +52,7 @@ To uninstall, delete SANE.component and SANE.vst3 from those folders.
 
 ### Which version you have
 
-The version is shown at the top right of SANE's window. Mention it when you report a problem.
+The version is shown at the top right of SANE's window. Mention it when you [report a problem](https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/issues).
 
 ## Setting up
 

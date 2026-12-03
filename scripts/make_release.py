@@ -21,7 +21,8 @@ The symbols turn a tester's crash report into lines of code, and only match this
 them, don't hand them out.
 
 Checks before zipping (any failure: no zip):
-  - config.h's PLUG_VERSION_STR and PLUG_VERSION_HEX match project(SANE VERSION ...) in CMakeLists.txt
+  - config.h's PLUG_VERSION_STR and PLUG_VERSION_HEX, and the version in resources/main.rc, match
+    project(SANE VERSION ...) in CMakeLists.txt
   - SANE_BUILD_LABEL is set (a beta build must say which one it is)
   - no binary contains the test hook (no "SANE_TAP_DUMP" string)
   - Windows: the .pdb is from this build. macOS: each binary holds both architectures, and the
@@ -31,8 +32,9 @@ Run the release checklist's other checks too (.dev/docs/release-checklist.md); t
 To run plugin_check.py on the shipped Windows bundle: python scripts/plugin_check.py --plugin build/vs-ship/out/SANE.vst3
 
 Usage:
-  python scripts/make_release.py --feedback "Email bugs and questions to someone@example.com"
-  python scripts/make_release.py --feedback "..." --no-build    # zip the existing ship build
+  python scripts/make_release.py
+  python scripts/make_release.py --no-build        # zip the existing ship build
+  python scripts/make_release.py --feedback "..."  # another feedback line than GitHub Issues
 
 Exit code 0 on success, 1 if a check fails, 2 on a setup error. Standard library only.
 """
@@ -50,6 +52,8 @@ from sane_common import REPO, fail_setup
 
 OUT_DIR = REPO / "local" / "release"
 MAC = sys.platform == "darwin"
+FEEDBACK = ("Report bugs and ask questions at\n"
+            "https://github.com/blaakee95/Spectral-Analysis-Null-Evaluator/issues")
 
 README_WIN = """SANE {version} ({label}): Spectral Analysis Null Evaluator
 by blaakee95
@@ -269,13 +273,14 @@ def release_mac(args, stem, readme):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--feedback", required=True,
-                    help="where testers send reports, as a sentence for the read-me (an email address, a form, a channel)")
+    ap.add_argument("--feedback", default=FEEDBACK,
+                    help="where users send reports, as a sentence for the read-me (default: GitHub Issues)")
     ap.add_argument("--no-build", action="store_true", help="don't configure and build; zip the existing ship build")
     args = ap.parse_args()
 
     config = (REPO / "config.h").read_text(encoding="utf-8")
     cmake = (REPO / "CMakeLists.txt").read_text(encoding="utf-8")
+    rc = (REPO / "resources" / "main.rc").read_text(encoding="utf-8")
     version = (config_define(config, "PLUG_VERSION_STR") or "").strip('"')
     version_hex = config_define(config, "PLUG_VERSION_HEX")
     label = (config_define(config, "SANE_BUILD_LABEL") or "").strip('"')
@@ -289,6 +294,10 @@ def main():
     check(version == cmake_version, f"config.h says {version}, CMakeLists.txt says {cmake_version}", problems)
     check(int(version_hex, 16) == (major << 16) | (minor << 8) | patch,
           f"PLUG_VERSION_HEX {version_hex} doesn't match {cmake_version}", problems)
+    rc_versions = {v.replace(",", ".") for v in re.findall(r"^(?:FILE|PRODUCT)VERSION ([\d,]+)", rc, re.M)}
+    rc_versions |= {v + ".0" for v in re.findall(r'"(?:File|Product)Version", "([\d.]+)"', rc)}
+    check(rc_versions == {cmake_version + ".0"},
+          f"resources/main.rc says {', '.join(sorted(rc_versions)) or 'nothing'}, CMakeLists.txt says {cmake_version}", problems)
     check(bool(label), 'SANE_BUILD_LABEL is empty: set it ("beta") for a build that goes to testers', problems)
     if report(problems):
         return 1

@@ -5,9 +5,6 @@
 # Artifacts: SANE-<version>-<label>-mac (the zip for testers) and SANE-<version>-<label>-mac-symbols
 # (the .dSYMs: keep them, don't hand them out).
 #
-# The read-me's feedback line comes from the repository secret SANE_BETA_FEEDBACK, so the address
-# never goes into the repo. Without the secret, the build is marked as a test build.
-#
 # Runs: by hand (Actions > Mac build > Run workflow), on pushes to branches named mac-*, and for
 # every beta-v* tag.
 
@@ -42,13 +39,7 @@ jobs:
           ctest --preset tests
 
       - name: Build and package
-        env:
-          FEEDBACK: ${{ secrets.SANE_BETA_FEEDBACK }}
-        run: |
-          if [ -z "$FEEDBACK" ]; then
-            FEEDBACK="TEST BUILD, not for testers: the SANE_BETA_FEEDBACK secret isn't set."
-          fi
-          python3 scripts/make_release.py --feedback "$FEEDBACK"
+        run: python3 scripts/make_release.py
 
       - name: Validate the Audio Unit (auval)
         run: |

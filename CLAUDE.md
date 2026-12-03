@@ -17,9 +17,6 @@ cmake --build --preset vs-release --target sane_tests              # known-answe
 
 Debug and Release plugin builds deploy to the same place, so a Debug `SANE-vst3` build replaces the Release one in REAPER. That's fine for debugging with breakpoints, but rebuild Release afterwards, because Debug captures are about 25x slower.
 
-```bash
-```
-
 ## Verify changes against the test songs
 
 The standard test project is `local/test-audio/love-come-down/Love Come Down.rpp` (git-ignored, never commit it). In this VM, REAPER is at `C:\.DEV\REAPER\reaper.exe`.
