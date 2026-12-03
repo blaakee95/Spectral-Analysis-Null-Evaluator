@@ -10,13 +10,14 @@ Sanity check your stems: evaluate stem frequency, phase and transient response a
 VST3 [REAPER, FL Studio, Cubase, Ableton, etc.]
 
 Windows: C:\Program Files\Common Files\VST3
-Mac: /Library/Audio/Plug-Ins/VST3
+Mac: ~/Library/Audio/Plug-Ins/VST3
 ```
 ```
 AU [Logic]
 
-Mac: /Library/Audio/Plug-Ins/Components
+Mac: ~/Library/Audio/Plug-Ins/Components
 ```
+- Mac only: run the Terminal line in *Read me first.txt* before opening your DAW, or macOS blocks SANE.
 - Search for "SANE" inside the DAW plugin browser. If it does not show up initially, try a plugin re-scan.
 - Attach plugin to stem bus and sidechain the reference track.
 - Reference [user manual](docs/manual.md) for more details on the views and controls.
@@ -31,7 +32,7 @@ Additional setup information available in *Read me first.txt* and [user manual](
 
 **Status: beta** (0.1.2). Tried in REAPER and Ableton Live 12 on Windows. The macOS build passes Apple's Audio Unit validation but hasn't been verified in Logic yet, and it isn't notarized, so macOS blocks it until you run the one Terminal line in the read-me.
 
-SANE compares the stems vs reference in three views which share a history strip:
+SANE compares the stems vs reference in three views, each with a history strip:
 
 - **Spectrum:** Red/blue areas show where stems are louder/quieter vs reference. Spectrum also includes null residual and stem fit view modes.
 - **Phase:** Phase and coherence by frequency. Timing offset and polarity.
