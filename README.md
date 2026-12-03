@@ -17,7 +17,7 @@ AU [Logic]
 
 Mac: ~/Library/Audio/Plug-Ins/Components
 ```
-- Mac only: run the Terminal line in *Read me first.txt* before opening your DAW, or macOS blocks SANE.
+*Mac only*: run the Terminal line in *Read me first.txt* before opening your DAW, or macOS blocks SANE.
 - Search for "SANE" inside the DAW plugin browser. If it does not show up initially, try a plugin re-scan.
 - Attach plugin to stem bus and sidechain the reference track.
 - Reference [user manual](docs/manual.md) for more details on the views and controls.
