@@ -92,13 +92,13 @@ git clone --recurse-submodules https://github.com/blaakee95/Spectral-Analysis-Nu
 git submodule update --init
 ```
 
-**DSP tests (WSL/Linux, macOS or Windows; no iPlug2 needed):**
+**DSP tests (Linux, macOS or Windows; no iPlug2 needed):**
 
 ```bash
 cmake --preset tests && cmake --build --preset tests && ctest --preset tests
 ```
 
-**Plugin (Windows, Visual Studio 2022):** fetch the VST3 SDK once, then build:
+**Plugin (Windows, Visual Studio 2022):** fetch the VST3 SDK once, then build from the repository root:
 
 ```bash
 cd external/iPlug2/Dependencies/IPlug && ./download-vst3-sdk.sh v3.8.1_build_84   # Git Bash
@@ -108,11 +108,19 @@ cmake --preset vs
 cmake --build --preset vs-release --target SANE-vst3
 ```
 
-**Plugin (macOS: Audio Unit and VST3):** built by GitHub Actions (`.github/workflows/mac-build.yml`), because development happens in a Windows VM. On a Mac with Xcode's command-line tools, CMake and Ninja, after fetching the VST3 SDK as above: `cmake --preset mac-ship && cmake --build --preset mac-ship`.
+The plugin is written to `build/vs/out/SANE.vst3` and copied to `%LOCALAPPDATA%\Programs\Common\VST3`. This is a development build, with test hooks.
 
-That development build includes test hooks. The build handed to anyone else comes from `python scripts/make_release.py`, which uses the `vs-ship` preset; see [.dev/docs/release-checklist.md](.dev/docs/release-checklist.md).
+**Plugin (macOS: Audio Unit and VST3):** you need Xcode's command-line tools, CMake and Ninja. Fetch the VST3 SDK as above, then build from the repository root:
 
-Plugin development happens in an isolated Hyper-V VM. See [.dev/docs/dev-environment.md](.dev/docs/dev-environment.md) for the setup, the build/debug workflow and DAW testing, and [.dev/docs/dev-env-restore.md](.dev/docs/dev-env-restore.md) to rebuild the environment from scratch.
+```bash
+cmake --preset mac-ship && cmake --build --preset mac-ship
+```
+
+The plugins are written to `build/mac-ship/out`.
+
+**Release builds**, without test hooks, come from `python scripts/make_release.py`; see [.dev/docs/release-checklist.md](.dev/docs/release-checklist.md).
+
+For the development setup, debugging and testing in a DAW, see [.dev/docs/dev-environment.md](.dev/docs/dev-environment.md).
 
 ## Licence
 
