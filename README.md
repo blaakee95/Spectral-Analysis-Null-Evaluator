@@ -1,5 +1,7 @@
 # SANE: Spectral Analysis Null Evaluator
 
+https://github.com/user-attachments/assets/ef0ccf97-3f5c-4820-a190-d0f614412867
+
 Sanity check your stems: evaluate stem frequency, phase and transient response against the reference.
 
 ## Getting Started 
